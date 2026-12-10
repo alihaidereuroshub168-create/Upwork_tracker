@@ -247,8 +247,28 @@ class _DeepLinkNavigator {
 /// session got exchanged but the Set Password screen never opened.
 /// So: our scheme + set-password host, carrying a `code` (PKCE query)
 /// or `access_token` (implicit fragment/query), is the signal.
+const _appDeepLinkScheme = 'com.example.tracker_app_ui_only';
+
+/// Parses a link that uses the app's custom scheme.
+///
+/// Dart's [Uri] follows RFC 3986, which does NOT allow underscores in a
+/// scheme, so `Uri.tryParse('com.example.tracker_app_ui_only://…')`
+/// returns null even though Android accepts the scheme and delivers the
+/// link. That made every invite/reset link silently do nothing on-device.
+/// Fall back to an RFC-valid placeholder scheme so the host/query parse
+/// correctly; the rest of the app only cares about the parsed parts.
+Uri? _parseAppLink(String raw) {
+  final direct = Uri.tryParse(raw);
+  if (direct != null) return direct;
+  const prefix = '$_appDeepLinkScheme://';
+  if (!raw.toLowerCase().startsWith(prefix)) return null;
+  return Uri.tryParse('trackerapp://${raw.substring(prefix.length)}');
+}
+
 bool _isAuthCallbackLink(Uri uri) {
-  if (uri.scheme != 'com.example.tracker_app_ui_only') return false;
+  if (uri.scheme != _appDeepLinkScheme && uri.scheme != 'trackerapp') {
+    return false;
+  }
   if (uri.host != 'set-password') return false;
   final fragmentParams = Uri.splitQueryString(uri.fragment);
   bool has(String key) =>
@@ -369,11 +389,11 @@ class _ReminderWiringState extends ConsumerState<_ReminderWiring> {
     );
     deepLinkChannel.setMethodCallHandler((call) async {
       if (call.method == 'onDeepLink') {
-        handleLink(Uri.tryParse('${call.arguments}'), 'nativeChannel');
+        handleLink(_parseAppLink('${call.arguments}'), 'nativeChannel');
       }
     });
     deepLinkChannel.invokeMethod<String>('getInitialLink').then((link) {
-      handleLink(link == null ? null : Uri.tryParse(link), 'nativeInitial');
+      handleLink(link == null ? null : _parseAppLink(link), 'nativeInitial');
     }).catchError((Object e) {
       debugPrint('[SetPassword] native getInitialLink failed: $e');
       return null;

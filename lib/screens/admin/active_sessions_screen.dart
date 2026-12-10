@@ -139,6 +139,10 @@ class _SessionCard extends ConsumerWidget {
                           sessionId: session.id,
                           releasedByAdmin: true,
                         );
+                    // The active-sessions stream filters on status=active,
+                    // so the released row would otherwise stay on screen.
+                    ref.invalidate(activeSessionsProvider);
+                    ref.invalidate(trackersProvider);
                   } catch (error) {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(

@@ -85,6 +85,13 @@ class _UsageConfirmationScreenState
       }
 
       if (!mounted) return;
+      // Streams filter on status=active, so a released session never
+      // produces a matching realtime update. Refresh the lists the
+      // dashboard reads so the LIVE card disappears immediately.
+      ref.invalidate(myActiveSessionProvider(session.employeeId));
+      ref.invalidate(mySessionsProvider(session.employeeId));
+      ref.invalidate(employeeTrackersProvider);
+      ref.invalidate(availableTrackersProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(stillUsing

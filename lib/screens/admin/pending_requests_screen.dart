@@ -44,7 +44,16 @@ class _PendingRequestsScreenState extends ConsumerState<PendingRequestsScreen> {
         SnackBar(content: Text(_readableError(e))),
       );
     } finally {
-      if (mounted) setState(() => _busyRequestId = null);
+      if (mounted) {
+        // The pending list is a server-filtered realtime stream: when a
+        // request leaves "pending", the client never receives a matching
+        // update, so the decided row/counter would stay stale. Refresh the
+        // affected lists explicitly (also covers a request decided twice).
+        ref.invalidate(pendingRequestsProvider);
+        ref.invalidate(trackersProvider);
+        ref.invalidate(activeSessionsProvider);
+        setState(() => _busyRequestId = null);
+      }
     }
   }
 

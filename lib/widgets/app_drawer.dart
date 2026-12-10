@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app_routes.dart';
+import '../providers/providers.dart';
 
-class AppDrawer extends StatelessWidget {
+class AppDrawer extends ConsumerWidget {
   final String currentRoute;
   const AppDrawer({super.key, required this.currentRoute});
 
@@ -19,22 +21,41 @@ class AppDrawer extends StatelessWidget {
     );
   }
 
+  Future<void> _signOutAndGo(BuildContext context, WidgetRef ref, String route) async {
+    await ref.read(authServiceProvider).signOut();
+    if (!context.mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, route, (_) => false);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final admin = ref.watch(currentAppUserProvider).value;
     return Drawer(
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
-          const DrawerHeader(
-            decoration: BoxDecoration(color: Color(0xFF0F766E)),
+          DrawerHeader(
+            decoration: const BoxDecoration(color: Color(0xFF0F766E)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                CircleAvatar(radius: 26, backgroundColor: Colors.white, child: Icon(Icons.admin_panel_settings, color: Color(0xFF0F766E), size: 30)),
-                SizedBox(height: 10),
-                Text('Admin Panel', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                Text('admin@company.com', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                const CircleAvatar(
+                  radius: 26,
+                  backgroundColor: Colors.white,
+                  child: Icon(Icons.admin_panel_settings,
+                      color: Color(0xFF0F766E), size: 30),
+                ),
+                const SizedBox(height: 10),
+                const Text('Admin Panel',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold)),
+                Text(
+                  admin?.email ?? 'Admin',
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
               ],
             ),
           ),
@@ -53,12 +74,12 @@ class AppDrawer extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.switch_account),
             title: const Text('Switch Role'),
-            onTap: () => Navigator.pushNamedAndRemoveUntil(context, AppRoutes.roleSelection, (_) => false),
+            onTap: () => _signOutAndGo(context, ref, AppRoutes.roleSelection),
           ),
           ListTile(
             leading: const Icon(Icons.logout, color: Colors.red),
             title: const Text('Logout', style: TextStyle(color: Colors.red)),
-            onTap: () => Navigator.pushNamedAndRemoveUntil(context, AppRoutes.adminLogin, (_) => false),
+            onTap: () => _signOutAndGo(context, ref, AppRoutes.roleSelection),
           ),
         ],
       ),

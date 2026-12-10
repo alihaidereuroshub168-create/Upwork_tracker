@@ -33,6 +33,16 @@ class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen> {
   }
 
   Future<void> _savePassword() async {
+    if (Supabase.instance.client.auth.currentSession == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Your invite session has expired. Ask your admin for a new link.',
+          ),
+        ),
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
     setState(() => _busy = true);
 
@@ -81,10 +91,56 @@ class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen> {
     );
   }
 
+  void _backToStart() {
+    passwordSetupRequired.value = false;
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      AppRoutes.roleSelection,
+      (_) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(authStateProvider).value;
+    final authState = ref.watch(authStateProvider);
+    final user = authState.value;
     final email = user?.email;
+
+    // The invite link has not produced a session (invalid, expired, or an
+    // email still using Supabase's default template). Saving a password
+    // would only fail with "Auth session missing", so explain what to do.
+    if (!authState.isLoading && user == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Link expired')),
+        body: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.link_off, size: 64, color: Color(0xFF0F766E)),
+              const SizedBox(height: 16),
+              const Text(
+                'This invitation link is invalid or has expired.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Ask your admin to resend the invitation, then open the '
+                'new link on this phone.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _backToStart,
+                child: const Text('Back to start'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return PopScope(
       // The employee must either set a password or explicitly cancel
