@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "799034889048",
+    "project_id": "upworktracker-55fc1",
+    "storage_bucket": "upworktracker-55fc1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:799034889048:android:9634abb50ba0107d480b2d",
+        "android_client_info": {
+          "package_name": "com.example.tracker_app_ui_only"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAqXeeqruo51aGkkJO9HnviRv_5v58HRbA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

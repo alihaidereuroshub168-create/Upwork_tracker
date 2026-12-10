@@ -1,0 +1,1 @@
+alter table public.tracker_users add column if not exists phone text;
