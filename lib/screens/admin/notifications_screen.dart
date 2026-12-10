@@ -12,9 +12,15 @@ class NotificationsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Both watched up front (Riverpod rule: no watch inside a branch).
+    // The list itself is already scoped to the signed-in user; only the
+    // chrome differs: admins get the Admin Panel drawer, employees get a
+    // plain "My Notifications" screen with a back button.
+    final profile = ref.watch(currentAppUserProvider);
+    final isAdmin = profile.value?.isAdmin ?? false;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notifications'),
+        title: Text(isAdmin ? 'Notifications' : 'My Notifications'),
         actions: [
           TextButton(
             onPressed: () async {
@@ -39,8 +45,11 @@ class NotificationsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      drawer: const AppDrawer(currentRoute: AppRoutes.notifications),
-      body: ref.watch(currentAppUserProvider).when(
+      // Employees must never see admin navigation from here.
+      drawer: isAdmin
+          ? const AppDrawer(currentRoute: AppRoutes.notifications)
+          : null,
+      body: profile.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) =>
                 Center(child: Text('Could not load profile: $error')),

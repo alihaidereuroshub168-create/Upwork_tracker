@@ -124,10 +124,25 @@ final usageReportProvider =
 
 // Settings ------------------------------------------------------------------
 /// Reminder interval in minutes, persisted in the settings table.
+///
+/// The fetch waits for a signed-in user. _ReminderWiring listens to this
+/// provider from the very first frame, so without the guard it queried the
+/// table with the ANON role before login — tracker_app_settings is readable
+/// only by `authenticated`, so that raised "permission denied for table
+/// tracker_app_settings" (42501). Riverpod kept the AsyncError for the rest of
+/// the session, which is why Application Settings showed "Could not load
+/// reminder settings" even for a signed-in admin. Watching the auth state also
+/// refetches as soon as a session appears, and drops the cached error.
 class ReminderIntervalNotifier extends AsyncNotifier<int> {
+  static const _defaultInterval = 60;
+
   @override
-  Future<int> build() =>
-      ref.read(supabaseServiceProvider).getReminderInterval();
+  Future<int> build() async {
+    final user = ref.watch(authStateProvider).value;
+    // Nobody to remind yet; use the default until a session exists.
+    if (user == null) return _defaultInterval;
+    return ref.read(supabaseServiceProvider).getReminderInterval();
+  }
 
   Future<void> set(int minutes) async {
     await ref.read(supabaseServiceProvider).setReminderInterval(minutes);

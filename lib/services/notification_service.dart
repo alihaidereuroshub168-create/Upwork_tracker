@@ -1,37 +1,43 @@
-// NotificationService — usage-confirmation reminders + FCM token saving.
+// NotificationService — push messages (FCM) + in-app usage reminders.
 //
-// HOW REMINDERS WORK (read this before changing anything):
-// The spec says: remind the employee every 40 or 60 minutes, ask
-// "Still Using / Finished". If they answer Still Using, update the
-// confirmation time. If Finished, release the tracker. If they do NOT
-// answer, notify the admin — but NEVER end the session automatically.
+// TWO DELIVERY PATHS, on purpose:
 //
-// This client file does the IN-APP part with flutter_local_notifications:
-// a Timer fires after [intervalMinutes] and shows a notification with two
-// action buttons. The buttons call back into SupabaseService through the
-// callbacks you wire up in main.dart.
+// 1. SERVER PUSH (works when the app is closed).
+//    The `send-due-reminders` Edge Function checks active sessions and
+//    sends FCM messages to the Firebase Installation IDs saved in
+//    `tracker_fcm_tokens`. This file:
+//      - saves this device's installation ID on sign-in,
+//      - displays a notification when a push arrives in the foreground
+//        (Android does not show FCM notifications while the app is open),
+//      - receives the two action buttons ("Still Using" / "Finished"),
+//      - routes a tapped push to the right screen (reminder ->
+//        Usage Confirmation, anything else -> Notifications).
 //
-// HONEST LIMIT: a Dart Timer only runs while the app process is alive.
-// If the app is killed, the timer dies with it. Reliable reminders when
-// the app is closed need SERVER-SIDE sending: an Edge Function that reads
-// active sessions and sends FCM messages (see README, "What is NOT
-// included"). This file saves the FCM token to `tracker_fcm_tokens` so
-// that server part can find the device later. Do not pretend the Timer
-// alone is a production push system.
+// 2. LOCAL TIMER (only while the app process is alive).
+//    The 40/60-minute reminder is also scheduled locally so it fires
+//    promptly while the app is running. If the employee never answers,
+//    the server-side function notifies the admins after 15 minutes.
+//
+// IMPORTANT: never end a session automatically. "No response" only
+// writes an admin notification; the session stays ACTIVE.
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'supabase_service.dart';
 
 class NotificationService {
+  static const _reminderChannelId = 'tracker_reminders';
+
   final FlutterLocalNotificationsPlugin _local;
   final FirebaseMessaging _messaging;
   final SupabaseService _store;
 
-  /// Called when the user taps "Still Using" on a reminder.
+  /// Called when the user taps "Still Using" on a reminder, either on the
+  /// local timer notification or on a foreground push.
   /// The app wires this to SupabaseService.confirmStillUsing(sessionId).
   void Function(String sessionId)? onStillUsing;
 
@@ -39,12 +45,26 @@ class NotificationService {
   /// The app wires this to SupabaseService.releaseTracker(...).
   void Function(String sessionId)? onFinished;
 
+  /// Called when a reminder notification/push is opened (not via an
+  /// action button) so the app can show the Usage Confirmation screen.
+  void Function(String sessionId)? onOpenSession;
+
+  /// Called when any other notification/push is opened.
+  VoidCallback? onOpenNotifications;
+
   final Map<String, Timer> _timers = {};
   final Map<String, Timer> _noResponseTimers = {};
 
-  /// Guard so the FCM token is not upserted on every profile emission.
+  /// Guard so the installation ID is not upserted on every profile emission.
   String? _lastTokenSavedForUser;
+
+  /// The installation ID most recently written for [_lastTokenSavedForUser],
+  /// kept so sign-out can remove exactly that row.
+  String? _lastSavedToken;
+
   StreamSubscription<String>? _tokenRefreshSub;
+
+  bool _initialized = false;
 
   NotificationService({
     FlutterLocalNotificationsPlugin? local,
@@ -54,13 +74,13 @@ class NotificationService {
         _messaging = messaging ?? FirebaseMessaging.instance,
         _store = store;
 
-  /// Call once at app start (in main.dart, before runApp finishes
-  /// setting up). Asks for permission on Android 13+ and iOS, then
-  /// registers the action-button handler.
+  /// Call once at app start (in main.dart). Asks for permission on
+  /// Android 13+ and iOS, registers the action-button handler, and starts
+  /// listening for foreground pushes and notification taps.
   Future<void> init() async {
-    // 'ic_launcher' is the default Flutter launcher icon (see
-    // android/app/src/main/res/mipmap-*). The plugin looks it up in
-    // drawable first, then mipmap.
+    if (_initialized) return;
+    _initialized = true;
+
     const androidSettings = AndroidInitializationSettings('ic_launcher');
     const iosSettings = DarwinInitializationSettings(
       requestAlertPermission: true,
@@ -75,23 +95,115 @@ class NotificationService {
       settings: settings,
       onDidReceiveNotificationResponse: _onNotificationResponse,
     );
-    await _local
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestNotificationsPermission();
+
+    final android = _local.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    // Create the channel up front. FCM falls back to a generic channel if
+    // this is missing, and the default channel id in AndroidManifest.xml
+    // points here.
+    await android?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        _reminderChannelId,
+        'Tracker reminders',
+        description: 'Usage reminders and tracker updates',
+        importance: Importance.high,
+      ),
+    );
+    await android?.requestNotificationsPermission();
     await _messaging.requestPermission();
+
+    // Android only auto-displays FCM notifications while the app is in the
+    // background; foreground messages must be shown by the app itself.
+    FirebaseMessaging.onMessage.listen((message) {
+      _showPush(message);
+    });
+    // Tapped while the app was in the background.
+    FirebaseMessaging.onMessageOpenedApp.listen(_handlePushOpen);
+    // Tapped while the app was terminated. The navigator does not exist
+    // during initState, so wait for the first frame.
+    final initial = await _messaging.getInitialMessage();
+    if (initial != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handlePushOpen(initial);
+      });
+    }
   }
 
   void _onNotificationResponse(NotificationResponse response) {
-    // Payload format: 'session:<sessionId>' (set in _showReminder).
+    // Payload format: 'session:<sessionId>' or 'notifications'.
     final payload = response.payload ?? '';
-    if (!payload.startsWith('session:')) return;
-    final sessionId = payload.substring('session:'.length);
-    if (response.actionId == 'still_using') {
-      onStillUsing?.call(sessionId);
-    } else if (response.actionId == 'finished') {
-      onFinished?.call(sessionId);
+    if (payload.startsWith('session:')) {
+      final sessionId = payload.substring('session:'.length);
+      if (response.actionId == 'still_using') {
+        onStillUsing?.call(sessionId);
+      } else if (response.actionId == 'finished') {
+        onFinished?.call(sessionId);
+      } else {
+        onOpenSession?.call(sessionId);
+      }
+      return;
     }
+    if (payload == 'notifications') {
+      onOpenNotifications?.call();
+    }
+  }
+
+  /// Data keys are read in both camelCase and snake_case so the Edge
+  /// Functions can send either without breaking the client.
+  static String? _dataValue(
+      Map<String, dynamic> data, String camel, String snake) {
+    final value = data[camel] ?? data[snake];
+    return value == null ? null : '$value';
+  }
+
+  /// Shows a notification for an FCM message that arrived while the app
+  /// is in the foreground.
+  Future<void> _showPush(RemoteMessage message) async {
+    final data = message.data;
+    final type = '${data['type'] ?? ''}';
+    final sessionId = _dataValue(data, 'sessionId', 'session_id');
+    if (type == 'reminder' && sessionId != null) {
+      await _showReminder(
+        sessionId: sessionId,
+        trackerLabel: _dataValue(data, 'trackerCode', 'tracker_code'),
+      );
+      return;
+    }
+
+    final title = message.notification?.title ??
+        _dataValue(data, 'title', 'title') ??
+        'Upwork Tracker';
+    final body =
+        message.notification?.body ?? _dataValue(data, 'body', 'body') ?? '';
+    if (body.isEmpty) return;
+    await _local.show(
+      id: message.messageId?.hashCode ?? DateTime.now().hashCode,
+      title: title,
+      body: body,
+      payload: 'notifications',
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _reminderChannelId,
+          'Tracker reminders',
+          channelDescription: 'Usage reminders and tracker updates',
+          importance: Importance.high,
+          priority: Priority.high,
+        ),
+      ),
+    );
+  }
+
+  /// Routes an opened push. Reminder pushes open Usage Confirmation;
+  /// everything else opens the Notifications screen.
+  void _handlePushOpen(RemoteMessage message) {
+    final data = message.data;
+    final type = '${data['type'] ?? ''}';
+    final sessionId = _dataValue(data, 'sessionId', 'session_id');
+    if (type == 'reminder' && sessionId != null) {
+      onOpenSession?.call(sessionId);
+      return;
+    }
+    onOpenNotifications?.call();
   }
 
   /// Start the confirmation reminder for one active session.
@@ -115,7 +227,7 @@ class NotificationService {
         // No answer yet -> tracker waits for confirmation. The session
         // itself stays ACTIVE (never auto-ended — project spec).
         await _store.markTrackerPendingConfirmation(sessionId);
-        await _showReminder(sessionId: sessionId, trackerId: trackerId);
+        await _showReminder(sessionId: sessionId);
         _noResponseTimers[sessionId]?.cancel();
         _noResponseTimers[sessionId] = Timer(
           const Duration(minutes: 15),
@@ -127,10 +239,10 @@ class NotificationService {
 
   Future<void> _showReminder({
     required String sessionId,
-    required String trackerId,
+    String? trackerLabel,
   }) async {
     const androidDetails = AndroidNotificationDetails(
-      'tracker_reminders',
+      _reminderChannelId,
       'Tracker reminders',
       channelDescription: 'Asks whether you are still using the tracker',
       importance: Importance.high,
@@ -143,7 +255,9 @@ class NotificationService {
     const details = NotificationDetails(android: androidDetails);
     await _local.show(
       id: sessionId.hashCode,
-      title: 'Still using $trackerId?',
+      title: trackerLabel == null || trackerLabel.isEmpty
+          ? 'Still using the tracker?'
+          : 'Still using $trackerLabel?',
       body: 'Tap Still Using to keep your session, or Finished to release it.',
       notificationDetails: details,
       payload: 'session:$sessionId',
@@ -168,32 +282,57 @@ class NotificationService {
 
   /// The employee did not answer the reminder: write a notification
   /// row for EVERY admin so they see it in the admin Notifications
-  /// screen. Call this when your app decides the reminder went
-  /// unanswered (for example 15 minutes after it was shown).
+  /// screen. The server-side scheduler does the same check when the app
+  /// is closed.
   Future<void> notifyAdminOnNoResponse({
     required String sessionId,
   }) async {
     await _store.notifyAdminsNoResponse(sessionId);
   }
 
-  /// Save this device's FCM token in `tracker_fcm_tokens` so a future
-  /// server (Edge Function) can send push messages to it.
-  /// TODO (server): an Edge Function must read these tokens and send the
-  /// reminder via FCM — the client cannot send FCM to other devices
-  /// by itself. See README, "What is NOT included".
+  /// Save this device's Firebase Installation ID in
+  /// `tracker_fcm_tokens` so the `send-push` / `send-due-reminders`
+  /// Edge Functions can deliver messages to it.
   Future<void> saveFcmToken(String userId) async {
     if (_lastTokenSavedForUser == userId) return;
-    // A new user means a new listener: cancel the old one so a token
-    // refresh is never saved under the previous user's id.
+    // A new user means a new listener: cancel the old one so a refresh is
+    // never saved under the previous user's id.
     await _tokenRefreshSub?.cancel();
     _tokenRefreshSub = _messaging.onRegistered.listen((registrationId) async {
+      _lastSavedToken = registrationId;
       await _store.upsertFcmToken(
         userId: userId,
         token: registrationId,
-        platform: Platform.isIOS ? 'ios' : 'android',
+        platform:
+            defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
       );
     });
     await _messaging.register();
     _lastTokenSavedForUser = userId;
+  }
+
+  /// Stop receiving pushes for this device when the user signs out, and
+  /// delete the stored installation ID so a sign-out on a shared phone
+  /// cannot receive the previous user's notifications.
+  Future<void> handleSignedOut() async {
+    final userId = _lastTokenSavedForUser;
+    final token = _lastSavedToken;
+    _lastTokenSavedForUser = null;
+    _lastSavedToken = null;
+    await _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = null;
+    cancelAllReminders();
+    if (userId != null && token != null) {
+      try {
+        await _store.removeFcmToken(userId: userId, token: token);
+      } catch (error) {
+        debugPrint('[Push] could not remove the installation ID: $error');
+      }
+    }
+    try {
+      await _messaging.unregister();
+    } catch (error) {
+      debugPrint('[Push] could not unregister from FCM: $error');
+    }
   }
 }

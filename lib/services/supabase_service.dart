@@ -150,11 +150,11 @@ class SupabaseService {
         .stream(primaryKey: ['id'])
         .eq('employee_id', employeeId)
         .map((rows) {
-      final active = rows
-          .map(TrackerSession.fromJson)
-          .where((session) => session.status == SessionStatus.active);
-      return active.isEmpty ? null : active.first;
-    });
+          final active = rows
+              .map(TrackerSession.fromJson)
+              .where((session) => session.status == SessionStatus.active);
+          return active.isEmpty ? null : active.first;
+        });
   }
 
   Stream<List<AppNotification>> myNotificationsStream(String userId) {
@@ -485,10 +485,11 @@ class SupabaseService {
         .eq('is_read', false);
   }
 
-  /// Save (or refresh) this device's FCM token in `tracker_fcm_tokens`
-  /// so a future server (Edge Function) can send push messages to it.
+  /// Save (or refresh) this device's Firebase Installation ID in
+  /// `tracker_fcm_tokens` so the Push Edge Functions deliver to it.
   /// The table's composite primary key is (user_id, token), so upserting
-  /// the same pair only refreshes updated_at.
+  /// the same pair only refreshes updated_at. (`token` predates the FID
+  /// API and now stores the installation ID.)
   Future<void> upsertFcmToken({
     required String userId,
     required String token,
@@ -503,5 +504,18 @@ class SupabaseService {
       },
       onConflict: 'user_id,token',
     );
+  }
+
+  /// Remove this device's installation ID when the user signs out, so the
+  /// phone stops receiving that user's pushes.
+  Future<void> removeFcmToken({
+    required String userId,
+    required String token,
+  }) async {
+    await _client
+        .from('tracker_fcm_tokens')
+        .delete()
+        .eq('user_id', userId)
+        .eq('token', token);
   }
 }

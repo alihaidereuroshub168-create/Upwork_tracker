@@ -148,38 +148,39 @@ class _RootDecider extends ConsumerWidget {
         return ValueListenableBuilder<bool>(
           valueListenable: passwordSetupRequired,
           builder: (context, setupRequired, _) {
-        // Invited employees carry needs_password_setup=true in their
-        // user metadata (set by create-employee); show Set Password
-        // BEFORE any dashboard until they choose a password. The
-        // passwordSetupRequired flag additionally covers recovery
-        // links, whose metadata may not carry the flag.
-        final signedInUser = authState.value;
-        final needsPasswordSetup =
-            signedInUser?.userMetadata?['needs_password_setup'] == true;
-        if (setupRequired || needsPasswordSetup) {
-          return const SetPasswordScreen();
-        }
-        return authState.when(
-          loading: () => const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          ),
-          error: (Object _, StackTrace __) => const RoleSelectionScreen(),
-          data: (supabaseUser) {
-            if (supabaseUser == null) return const RoleSelectionScreen();
-
-            return profile.when(
+            // Invited employees carry needs_password_setup=true in their
+            // user metadata (set by create-employee); show Set Password
+            // BEFORE any dashboard until they choose a password. The
+            // passwordSetupRequired flag additionally covers recovery
+            // links, whose metadata may not carry the flag.
+            final signedInUser = authState.value;
+            final needsPasswordSetup =
+                signedInUser?.userMetadata?['needs_password_setup'] == true;
+            if (setupRequired || needsPasswordSetup) {
+              return const SetPasswordScreen();
+            }
+            return authState.when(
               loading: () => const Scaffold(
                 body: Center(child: CircularProgressIndicator()),
               ),
               error: (Object _, StackTrace __) => const RoleSelectionScreen(),
-              data: (AppUser? appUser) {
-                if (appUser == null) return const RoleSelectionScreen();
-                if (appUser.isAdmin) return const AdminDashboardScreen();
-                return const EmployeeDashboardScreen();
+              data: (supabaseUser) {
+                if (supabaseUser == null) return const RoleSelectionScreen();
+
+                return profile.when(
+                  loading: () => const Scaffold(
+                    body: Center(child: CircularProgressIndicator()),
+                  ),
+                  error: (Object _, StackTrace __) =>
+                      const RoleSelectionScreen(),
+                  data: (AppUser? appUser) {
+                    if (appUser == null) return const RoleSelectionScreen();
+                    if (appUser.isAdmin) return const AdminDashboardScreen();
+                    return const EmployeeDashboardScreen();
+                  },
+                );
               },
             );
-          },
-        );
           },
         );
       },
@@ -272,14 +273,10 @@ bool _isAuthCallbackLink(Uri uri) {
   if (uri.host != 'set-password') return false;
   final fragmentParams = Uri.splitQueryString(uri.fragment);
   bool has(String key) =>
-      uri.queryParameters.containsKey(key) ||
-      fragmentParams.containsKey(key);
+      uri.queryParameters.containsKey(key) || fragmentParams.containsKey(key);
   // token_hash: the relay edge function forwards it in the query so
   // it survives Android intent delivery (unlike fragment tokens).
-  return has('code') ||
-      has('access_token') ||
-      has('token_hash') ||
-      has('type');
+  return has('code') || has('access_token') || has('token_hash') || has('type');
 }
 
 /// Token hashes already exchanged (or in flight) in this app run.
@@ -301,7 +298,13 @@ final ValueNotifier<bool> inviteLinkError = ValueNotifier<bool>(false);
 Future<bool> _exchangeTokenHash(Uri uri) async {
   final tokenHash = uri.queryParameters['token_hash'];
   final type = uri.queryParameters['type'];
-  if (tokenHash == null || tokenHash.isEmpty) return false;
+  if (tokenHash == null || tokenHash.isEmpty) {
+    // Nothing to exchange here (PKCE ?code= links are exchanged by
+    // supabase_flutter itself). A newly tapped link is a fresh attempt,
+    // so clear a previous failure instead of keeping the error screen.
+    inviteLinkError.value = false;
+    return false;
+  }
   // Dedupe BEFORE verifying: the first caller claims the token, every
   // duplicate delivery (initial link + stream + native channel) is
   // ignored. The set lives for the app run; a re-delivered link after
@@ -311,6 +314,10 @@ Future<bool> _exchangeTokenHash(Uri uri) async {
     debugPrint('[SetPassword] duplicate link ignored (already exchanged)');
     return Supabase.instance.client.auth.currentSession != null;
   }
+  // A link we have not tried before: clear the previous failure so a
+  // re-sent invite can open Set Password. inviteLinkError is otherwise
+  // sticky for the whole app run, which made a fresh link look expired.
+  inviteLinkError.value = false;
   try {
     final otpType = switch (type) {
       'recovery' => OtpType.recovery,
@@ -350,13 +357,46 @@ class _ReminderWiringState extends ConsumerState<_ReminderWiring> {
   String? _scheduledSessionId;
   int? _scheduledInterval;
 
-  /// Flags that the current session came from an email link.
-  /// _RootDecider watches this and shows the Set Password screen, so
-  /// no navigator push (which raced on cold start) is needed.
+  /// True while a Set Password route is already on the navigator, so the
+  /// same link arriving through several channels only opens one screen.
+  bool _setPasswordRouteOpen = false;
+
+  /// Same guard for screens opened by tapping a push notification.
+  bool _pushRouteOpen = false;
+
+  /// Opens [route] from a notification tap, ignoring duplicate taps that
+  /// arrive from several channels (FCM initial message + opened stream).
+  void _openFromPush(String route) {
+    final navigator = _DeepLinkNavigator.navigatorKey.currentState;
+    if (navigator == null || _pushRouteOpen) return;
+    _pushRouteOpen = true;
+    navigator.pushNamed(route).whenComplete(() => _pushRouteOpen = false);
+  }
+
+  /// Opens the Set Password screen for the session that an invite or
+  /// password-reset link just created.
+  ///
+  /// COLD start: the navigator may not exist yet, so flag it and let
+  /// _RootDecider render the screen as the root content.
+  ///
+  /// WARM start: the app reopens where the user left it, so the navigator
+  /// still holds the previous stack. _RootDecider is only the ROOT route —
+  /// a dashboard or employee list pushed on top of it hides the screen it
+  /// returns, which is why tapping a link on a running app looked like
+  /// "nothing happened". Push the screen over that stack instead.
   void _openSetPassword() {
     debugPrint('[SetPassword] email-link session detected, '
         'showing Set Password screen');
-    passwordSetupRequired.value = true;
+    final navigator = _DeepLinkNavigator.navigatorKey.currentState;
+    if (navigator == null) {
+      passwordSetupRequired.value = true;
+      return;
+    }
+    if (_setPasswordRouteOpen) return;
+    _setPasswordRouteOpen = true;
+    navigator
+        .pushNamed(AppRoutes.setPassword)
+        .whenComplete(() => _setPasswordRouteOpen = false);
   }
 
   @override
@@ -401,7 +441,8 @@ class _ReminderWiringState extends ConsumerState<_ReminderWiring> {
 
     // Fallback: app_links stream (covers anything MainActivity missed).
     final appLinks = AppLinks();
-    appLinks.uriLinkStream.listen((Uri? uri) => handleLink(uri, 'uriLinkStream'));
+    appLinks.uriLinkStream
+        .listen((Uri? uri) => handleLink(uri, 'uriLinkStream'));
     appLinks.getInitialLink().then(
           (Uri? uri) => handleLink(uri, 'appLinksInitial'),
         );
@@ -425,6 +466,14 @@ class _ReminderWiringState extends ConsumerState<_ReminderWiring> {
       }
     });
     final notifications = ref.read(notificationServiceProvider);
+    // Callbacks must be set BEFORE init(): init() consumes a push that
+    // launched the app from a terminated state.
+    notifications.onOpenSession = (_) {
+      _openFromPush(AppRoutes.usageConfirmation);
+    };
+    notifications.onOpenNotifications = () {
+      _openFromPush(AppRoutes.notifications);
+    };
     notifications.init();
     notifications.onStillUsing = (String sessionId) async {
       final store = ref.read(supabaseServiceProvider);
@@ -477,8 +526,13 @@ class _ReminderWiringState extends ConsumerState<_ReminderWiring> {
     // the same user.
     ref.listen(currentAppUserProvider, (_, AsyncValue<AppUser?> next) {
       next.whenData((appUser) {
+        final notifications = ref.read(notificationServiceProvider);
         if (appUser != null) {
-          ref.read(notificationServiceProvider).saveFcmToken(appUser.id);
+          notifications.saveFcmToken(appUser.id);
+        } else {
+          // Signed out: stop this device receiving the previous user's
+          // notifications.
+          notifications.handleSignedOut();
         }
       });
     });

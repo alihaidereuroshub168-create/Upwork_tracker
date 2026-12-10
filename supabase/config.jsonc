@@ -459,6 +459,15 @@
   "functions": {
     "invite-redirect": {
       "verify_jwt": false
+    },
+    // Both push endpoints check their own credentials inside the function
+    // (admin JWT, service role, x-push-secret, or x-cron-secret), so the
+    // gateway must not reject cron/webhook callers that carry no JWT.
+    "send-push": {
+      "verify_jwt": false
+    },
+    "send-due-reminders": {
+      "verify_jwt": false
     }
   },
 

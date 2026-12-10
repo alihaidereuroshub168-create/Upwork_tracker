@@ -54,13 +54,86 @@ The invitation link opens the app through the `invite-redirect` Edge Function. I
 
 If the email is still the default Supabase template, the relay shows an explicit "invitation could not be completed" page instead of opening a broken Set Password screen. The app also shows a "Link expired" screen (rather than failing silently) when a link arrives without a session.
 
+## Push notifications (FCM)
+The app receives real push notifications, not only local timers:
+
+- On sign-in the client registers a Firebase Installation ID in `tracker_fcm_tokens` (`lib/services/notification_service.dart`) and removes it on sign-out.
+- `send-due-reminders` (Edge Function) checks active sessions every run, pushes the 40/60-minute "Still Using / Finished" reminder even when the app is closed, and alerts admins after 15 unanswered minutes. It never ends a session.
+- `send-push` (Edge Function) delivers an arbitrary notification to users and also accepts the payloads posted by the `tracker_notifications` INSERT trigger, so approvals, rejections and releases push instantly.
+- Foreground pushes are displayed by the app; tapping a reminder opens Usage Confirmation, any other push opens the Notifications screen.
+
+### 1. Configure Firebase credentials
+Firebase Console → Project settings → Service accounts → *Generate new private key*. In the Supabase dashboard (or with the CLI) set:
+```bash
+supabase secrets set \
+  FCM_PROJECT_ID=upworktracker-55fc1 \
+  FCM_CLIENT_EMAIL=<client_email from the JSON> \
+  FCM_PRIVATE_KEY="<private_key from the JSON, keep the \\n escapes>" \
+  PUSH_WEBHOOK_SECRET=<random string> \
+  REMINDER_CRON_SECRET=<random string>
+```
+`FCM_PRIVATE_KEY` must keep its `\n` sequences (the function turns them back into newlines). These values are server-only; never put them in the Flutter app. `PUSH_WEBHOOK_SECRET` and `REMINDER_CRON_SECRET` must match the Vault entries described in sections 3 and 4.
+
+### 2. Deploy the functions and migration
+```bash
+supabase db push --remote=<project-ref>
+supabase functions deploy send-push --no-verify-jwt
+supabase functions deploy send-due-reminders --no-verify-jwt
+```
+`--no-verify-jwt` is required for the `pg_net` trigger and cron callers, which do not carry a Supabase JWT. Both functions authorize inside the code.
+
+### 3. Schedule the reminder check
+`202612110004_schedule_reminders.sql` schedules the reminder check every minute with `pg_cron` and `pg_net`. The URL and header secret are read from Supabase Vault, so store them once (use `vault.update_secret` if the names already exist):
+```sql
+select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/send-due-reminders', 'reminder_cron_url');
+select vault.create_secret('<REMINDER_CRON_SECRET>', 'reminder_cron_secret');
+```
+Until both exist `public.run_due_reminders()` returns null and sends nothing. Each run reports `remindersSent` and `noResponseSent`; check the last runs with:
+```sql
+select jobid, status, return_message, start_time from cron.job_run_details order by start_time desc limit 5;
+select status_code, content from net._http_response order by created desc limit 5;
+```
+
+### 4. Instant pushes for in-app notifications
+Approvals, rejections, releases and request alerts are written to `tracker_notifications` by the database RPCs. `202612110003_notification_push_webhook.sql` adds an `INSERT` trigger that forwards each row to `send-push` with `x-push-secret`. The URL and secret come from Vault, so store them once:
+```sql
+select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/send-push', 'push_function_url');
+select vault.create_secret('<PUSH_WEBHOOK_SECRET>', 'push_webhook_secret');
+```
+Use `vault.update_secret` if those names already exist. Until both are set the trigger is a no-op, so local and unconfigured databases do not call the hosted function. `type = reminder` and `type = no_response` rows are skipped because the scheduler already pushes those with the session data the action buttons need.
+
+### 5. Validate the FCM secrets and send a test push
+The `send-push` function has a dry-run and a test mode, so credentials can be checked without touching employee data.
+```bash
+# Validate only: mints an OAuth token from the service account, sends nothing.
+curl -sS -X POST "https://<project-ref>.supabase.co/functions/v1/send-push" \
+  -H "Authorization: Bearer <SERVICE_ROLE_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"dryRun": true}'
+# -> {"dryRun":true,"credentialsValid":true}
+
+# Real test push to one employee (tracker_users.auth_user_id).
+curl -sS -X POST "https://<project-ref>.supabase.co/functions/v1/send-push" \
+  -H "Authorization: Bearer <SERVICE_ROLE_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"test": true, "userId": "<auth-user-uuid>", "title": "Test notification", "body": "Push notifications are working."}'
+# -> targets/sent/failed plus per-device FCM results
+
+# Validate the target with FCM without showing a notification.
+curl -sS -X POST "https://<project-ref>.supabase.co/functions/v1/send-push" \
+  -H "Authorization: Bearer <SERVICE_ROLE_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"test": true, "dryRun": true, "userId": "<auth-user-uuid>"}'
+```
+A `404` with `credentialsValid: true` means the secrets are fine but that user has no row in `tracker_fcm_tokens` yet: they must sign in on the app once. An admin's Supabase access token may be used instead of the service role key.
+
 ## Known gaps (not solved by this repo alone)
-- **Usage reminders when the app is closed.** The Dart timer only runs while the app process is alive. Reliable background reminders need a scheduled Edge Function that reads `tracker_sessions` / `tracker_fcm_tokens` and sends FCM. FCM token registration is wired (`lib/services/notification_service.dart`); the server sender and its schedule are not deployed.
+- **Deployment.** Push delivery only works after the secrets, functions, migration, and cron job above are configured in the hosted project; nothing can be deployed from the repository alone.
 - **iOS.** Only an Android runner exists.
 
 ## Database and production requirements
 - The SQL migrations in `supabase/migrations` add atomic allocation actions, employee-safe tracker status reads, employee access controls, and a persistent 40/60-minute reminder setting.
 - The hosted project's migration history is now reconciled: the first five local files use the same version IDs as the hosted history (`20261209024329`–`20261209024341`), and the newer migrations (`202612100001`–`202612100004`) are applied. Keep those version IDs stable; renaming an applied migration creates a history mismatch again.
 - Apply future migrations with `supabase db push --remote=<project-ref>` after a `--dry-run`. Do not edit an already-applied migration file — add a new migration instead.
-- Reminder notifications currently use device-local scheduling while the app process is active. Reliable reminders after the app is closed still require a server-side scheduler/Edge Function and configured FCM credentials. Do not treat the local timer as production delivery.
+- Reminder notifications use a device-local timer while the app is open and the `send-due-reminders` Edge Function while it is closed. The server path needs the FCM service-account secrets and the cron job described under *Push notifications* before it delivers anything.
 - Android is configured in this workspace. An iOS runner has not been scaffolded or validated yet.
