@@ -66,6 +66,9 @@ class _EmployeeManagementScreenState
         await service.deactivateEmployee(employee.id);
       }
       if (mounted) {
+        // Re-read the list so the status label updates even if the realtime
+        // event is delayed or dropped.
+        ref.invalidate(allEmployeesProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -106,6 +109,9 @@ class _EmployeeManagementScreenState
     try {
       await ref.read(authServiceProvider).removeEmployee(employee.id);
       if (mounted) {
+        // A deleted row can never match a filtered subscription, so refresh
+        // the list explicitly instead of waiting for a realtime event.
+        ref.invalidate(allEmployeesProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('${employee.name} was removed.')),
         );

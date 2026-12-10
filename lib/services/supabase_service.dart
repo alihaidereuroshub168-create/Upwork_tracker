@@ -64,13 +64,22 @@ class SupabaseService {
         .map((rows) => rows.map(_employeeTrackerFromStatusRow).toList());
   }
 
+  /// All employees, newest updates included.
+  ///
+  /// The role filter is applied in Dart instead of `.eq('role', ...)`:
+  /// a server-side filter only delivers rows that MATCH, so a deleted
+  /// employee (whose realtime DELETE payload carries just the primary
+  /// key) or a role change never reaches the client and the list keeps
+  /// showing the removed person.
   Stream<List<AppUser>> allEmployeesStream() {
     return _client
         .from('tracker_users')
         .stream(primaryKey: ['auth_user_id'])
-        .eq('role', UserRole.employee.value)
         .order('name', ascending: true)
-        .map((rows) => rows.map(AppUser.fromJson).toList());
+        .map((rows) => rows
+            .map(AppUser.fromJson)
+            .where((user) => user.role == UserRole.employee)
+            .toList());
   }
 
   Stream<List<AppUser>> allAdminsStream() {
@@ -82,13 +91,19 @@ class SupabaseService {
         .map((rows) => rows.map(AppUser.fromJson).toList());
   }
 
+  /// Pending requests only, filtered in Dart for the same reason as
+  /// [allEmployeesStream]: a row that stops being pending (approved or
+  /// rejected) no longer matches a server-side status filter, so the
+  /// client would never be told to drop it.
   Stream<List<TrackerRequest>> pendingRequestsStream() {
     return _client
         .from('tracker_requests')
         .stream(primaryKey: ['id'])
-        .eq('status', RequestStatus.pending.value)
         .order('requested_at', ascending: false)
-        .map((rows) => rows.map(TrackerRequest.fromJson).toList());
+        .map((rows) => rows
+            .map(TrackerRequest.fromJson)
+            .where((request) => request.status == RequestStatus.pending)
+            .toList());
   }
 
   Stream<List<TrackerRequest>> myRequestsStream(String employeeId) {
@@ -100,13 +115,20 @@ class SupabaseService {
         .map((rows) => rows.map(TrackerRequest.fromJson).toList());
   }
 
+  /// Live sessions across all employees.
+  ///
+  /// Filtered in Dart rather than with `.eq('status', 'active')` so that a
+  /// session released from another device (employee taps Finished, or an
+  /// admin releases) arrives as an update and disappears from the list.
   Stream<List<TrackerSession>> activeSessionsStream() {
     return _client
         .from('tracker_sessions')
         .stream(primaryKey: ['id'])
-        .eq('status', SessionStatus.active.value)
         .order('start_time', ascending: false)
-        .map((rows) => rows.map(TrackerSession.fromJson).toList());
+        .map((rows) => rows
+            .map(TrackerSession.fromJson)
+            .where((session) => session.status == SessionStatus.active)
+            .toList());
   }
 
   Stream<List<TrackerSession>> mySessionsStream(String employeeId) {
@@ -119,15 +141,20 @@ class SupabaseService {
   }
 
   /// The employee's current active session, if any (at most one exists).
+  ///
+  /// Status is filtered in Dart so an admin releasing the tracker from
+  /// their device immediately clears the employee's LIVE card.
   Stream<TrackerSession?> myActiveSessionStream(String employeeId) {
     return _client
         .from('tracker_sessions')
         .stream(primaryKey: ['id'])
         .eq('employee_id', employeeId)
-        .eq('status', SessionStatus.active.value)
-        .limit(1)
-        .map((rows) =>
-            rows.isEmpty ? null : TrackerSession.fromJson(rows.first));
+        .map((rows) {
+      final active = rows
+          .map(TrackerSession.fromJson)
+          .where((session) => session.status == SessionStatus.active);
+      return active.isEmpty ? null : active.first;
+    });
   }
 
   Stream<List<AppNotification>> myNotificationsStream(String userId) {
