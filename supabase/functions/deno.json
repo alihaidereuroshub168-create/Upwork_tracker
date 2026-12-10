@@ -1,0 +1,9 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2"
+  },
+  "compilerOptions": {
+    "types": ["jsr:@supabase/functions-js/edge-runtime.d.ts"],
+    "lib": ["deno.ns", "deno.window", "dom", "dom.iterable", "dom.asynciterable"]
+  }
+}

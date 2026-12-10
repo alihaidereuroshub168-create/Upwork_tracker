@@ -1,0 +1,15 @@
+{
+  // Supabase Edge Functions run on Deno, not Node. Scope Deno to the
+  // functions folder only (deno.enablePaths) so the Flutter/Dart app is
+  // untouched. Without a Deno setup, VS Code's built-in TypeScript server
+  // reports false errors (Cannot find name 'Deno', Cannot find module
+  // 'npm:@supabase/supabase-js@2', jsr: import, etc.).
+  "deno.enable": true,
+  "deno.enablePaths": ["supabase/functions"],
+  "deno.lint": true,
+  "deno.unstable": true,
+  "deno.config": "./supabase/functions/deno.json",
+  "[typescript]": {
+    "editor.defaultFormatter": "denoland.vscode-deno"
+  }
+}
