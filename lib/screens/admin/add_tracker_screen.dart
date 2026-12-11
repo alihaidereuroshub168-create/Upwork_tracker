@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../widgets/app_drawer.dart';
+
 import '../../app_routes.dart';
 import '../../models/tracker.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/app_drawer.dart';
+import '../../widgets/ui_kit.dart';
 
 class AddTrackerScreen extends ConsumerStatefulWidget {
   const AddTrackerScreen({super.key});
@@ -28,12 +31,17 @@ class _AddTrackerScreenState extends ConsumerState<AddTrackerScreen> {
     super.dispose();
   }
 
-  Widget _field(TextEditingController c, String label, IconData icon) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+  Widget _field(
+    TextEditingController c,
+    String label,
+    IconData icon,
+    String hint,
+  ) {
+    return AppField(
+      label: label,
       child: TextFormField(
         controller: c,
-        decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
+        decoration: InputDecoration(hintText: hint, prefixIcon: Icon(icon)),
         validator: (v) =>
             (v == null || v.trim().isEmpty) ? '$label is required' : null,
       ),
@@ -78,48 +86,72 @@ class _AddTrackerScreenState extends ConsumerState<AddTrackerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Tracker')),
+      appBar: adminAppBar(
+        context,
+        title: 'Add Tracker',
+        bell: false,
+      ),
       drawer: const AppDrawer(currentRoute: AppRoutes.addTracker),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _field(_id, 'Tracker ID (e.g. TRK-108)', Icons.qr_code),
-              _field(_model, 'Model (e.g. GPS Pro X1)', Icons.devices),
-              _field(_serial, 'Serial Number', Icons.numbers),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
+              const Padding(
+                padding: EdgeInsets.only(left: 2, bottom: 18),
+                child: Text(
+                  'Register a new tracker so employees can request it.',
+                  style: AppText.small,
+                ),
+              ),
+              _field(_id, 'Tracker ID', Icons.gps_fixed, 'TRK-109'),
+              _field(
+                _model,
+                'Model name',
+                Icons.layers_outlined,
+                'e.g. GPS Pro X2',
+              ),
+              _field(_serial, 'Serial / IMEI', Icons.memory, '15-digit IMEI'),
+              AppField(
+                label: 'Category',
                 child: DropdownButtonFormField<String>(
                   initialValue: _category,
                   decoration: const InputDecoration(
-                      labelText: 'Category', prefixIcon: Icon(Icons.category)),
+                    prefixIcon: Icon(Icons.category_outlined),
+                  ),
                   items: ['Vehicle', 'Personal', 'Asset']
                       .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                       .toList(),
                   onChanged: (v) => setState(() => _category = v!),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 24),
+              AppField(
+                label: 'Status',
                 child: DropdownButtonFormField<String>(
                   initialValue: _status,
                   decoration: const InputDecoration(
-                      labelText: 'Status', prefixIcon: Icon(Icons.flag)),
+                    prefixIcon: Icon(Icons.flag_outlined),
+                  ),
                   items: ['Available', 'Maintenance']
                       .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                       .toList(),
                   onChanged: (v) => setState(() => _status = v!),
                 ),
               ),
-              ElevatedButton(
-                onPressed: _saving ? null : _save,
-                child: Text(
-                  _saving ? 'Saving...' : 'Save Tracker',
-                  style: const TextStyle(fontSize: 16),
-                ),
+              const SizedBox(height: 6),
+              PillButton(
+                label: _saving ? 'Saving…' : 'Add tracker',
+                icon: Icons.check,
+                busy: _saving,
+                onPressed: _save,
+              ),
+              const SizedBox(height: 12),
+              PillButton(
+                label: 'Cancel',
+                variant: PillButtonVariant.outline,
+                onPressed: () => Navigator.pop(context),
               ),
             ],
           ),

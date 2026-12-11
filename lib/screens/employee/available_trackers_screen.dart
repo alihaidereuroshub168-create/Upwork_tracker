@@ -4,17 +4,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app_routes.dart';
 import '../../models/tracker.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/tracker_card.dart';
+import '../../widgets/ui_kit.dart';
 
 // The employee status feed contains only tracker code and Available/In Use.
-class AvailableTrackersScreen extends ConsumerWidget {
+class AvailableTrackersScreen extends ConsumerStatefulWidget {
   const AvailableTrackersScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AvailableTrackersScreen> createState() =>
+      _AvailableTrackersScreenState();
+}
+
+class _AvailableTrackersScreenState
+    extends ConsumerState<AvailableTrackersScreen> {
+  String _query = '';
+  String _filter = 'All';
+
+  @override
+  Widget build(BuildContext context) {
     final trackersAsync = ref.watch(employeeTrackersProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Available Trackers')),
+      bottomNavigationBar: const EmployeeBottomNav(currentIndex: 1),
       body: trackersAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(
@@ -27,41 +41,68 @@ class AvailableTrackersScreen extends ConsumerWidget {
           ),
         ),
         data: (trackers) {
-          if (trackers.isEmpty) {
-            return const Center(
-              child: Text('No trackers are configured.'),
-            );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: trackers.length,
-            itemBuilder: (_, i) {
-              final t = trackers[i];
-              final available = t.isAvailable;
-              return Card(
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor:
-                        const Color(0xFF0F766E).withValues(alpha: 0.12),
-                    child:
-                        const Icon(Icons.gps_fixed, color: Color(0xFF0F766E)),
-                  ),
-                  title: Text(t.trackerId,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text(t.status.label),
-                  trailing: available
-                      ? ElevatedButton(
-                          onPressed: () => Navigator.pushNamed(
-                            context,
-                            AppRoutes.requestTracker,
-                            arguments: t.id,
-                          ),
-                          child: const Text('Request'),
-                        )
-                      : const Chip(label: Text('In Use')),
+          final availableCount = trackers.where((t) => t.isAvailable).length;
+          final query = _query.toLowerCase();
+          final list = trackers.where((t) {
+            final matchesQuery = query.isEmpty ||
+                t.trackerId.toLowerCase().contains(query);
+            final matchesFilter =
+                _filter == 'All' || t.status.label == _filter;
+            return matchesQuery && matchesFilter;
+          }).toList();
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 2, bottom: 14),
+                child: Text(
+                  '$availableCount tracker${availableCount == 1 ? '' : 's'} ready to request right now',
+                  style: AppText.small,
                 ),
-              );
-            },
+              ),
+              AppSearchBar(
+                hint: 'Search trackers',
+                onChanged: (value) => setState(() => _query = value),
+              ),
+              const SizedBox(height: 12),
+              FilterChipsRow(
+                options: const ['All', 'Available', 'In Use'],
+                selected: _filter,
+                onSelected: (value) => setState(() => _filter = value),
+              ),
+              const SizedBox(height: 14),
+              if (list.isEmpty)
+                const EmptyState(
+                  icon: Icons.search,
+                  title: 'No trackers found',
+                  body: 'No tracker matches this search or filter.',
+                )
+              else
+                for (final t in list)
+                  TrackerCard(
+                    tracker: t,
+                    trailing: t.isAvailable
+                        ? PillButton(
+                            label: 'Request',
+                            small: true,
+                            fullWidth: false,
+                            onPressed: () => Navigator.pushNamed(
+                              context,
+                              AppRoutes.requestTracker,
+                              arguments: t.id,
+                            ),
+                          )
+                        : StatusChip(status: t.status.label),
+                    onTap: t.isAvailable
+                        ? () => Navigator.pushNamed(
+                              context,
+                              AppRoutes.requestTracker,
+                              arguments: t.id,
+                            )
+                        : null,
+                  ),
+            ],
           );
         },
       ),

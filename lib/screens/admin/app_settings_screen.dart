@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app_routes.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/app_drawer.dart';
+import '../../widgets/ui_kit.dart';
 
 class AppSettingsScreen extends ConsumerWidget {
   const AppSettingsScreen({super.key});
@@ -13,101 +15,142 @@ class AppSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentAppUserProvider);
     final interval = ref.watch(reminderIntervalProvider);
+
     return Scaffold(
       appBar: AppBar(title: const Text('Application Settings')),
       drawer: const AppDrawer(currentRoute: AppRoutes.appSettings),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
         children: [
-          const Text('Usage Reminders',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: interval.when(
-                loading: () => const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(12),
-                    child: CircularProgressIndicator(),
-                  ),
-                ),
-                error: (error, _) => Text(
-                    'Could not load reminder settings. Apply the latest Supabase migrations.\n$error'),
-                data: (minutes) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Employees will be asked to confirm tracker usage at this interval.',
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      children: [40, 60]
-                          .map(
-                            (value) => ChoiceChip(
-                              label: Text('$value minutes'),
-                              selected: minutes == value,
-                              onSelected: minutes == value
-                                  ? null
-                                  : (_) => _setInterval(
-                                        context,
-                                        ref,
-                                        value,
-                                      ),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'A missed reminder notifies administrators but does not end the session.',
-                      style: TextStyle(color: Colors.grey[700]),
-                    ),
-                  ],
-                ),
-              ),
+          user.when(
+            loading: () => const AppCard(
+              child: Center(child: CircularProgressIndicator()),
             ),
-          ),
-          const SizedBox(height: 20),
-          const Text('Admin Account',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Card(
-            child: user.when(
-              loading: () => const ListTile(
-                leading: CircularProgressIndicator(),
-                title: Text('Loading account…'),
-              ),
-              error: (error, _) => ListTile(
-                leading: const Icon(Icons.error_outline),
-                title: Text('Could not load account: $error'),
-              ),
-              data: (profile) => profile == null
-                  ? const ListTile(title: Text('No signed-in account.'))
-                  : Column(
+            error: (error, _) => AppCard(
+              child: Text('Could not load account: $error',
+                  style: AppText.small),
+            ),
+            data: (profile) => AppCard(
+              onTap: () =>
+                  Navigator.pushNamed(context, AppRoutes.adminDashboard),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 15, vertical: 13),
+              child: Row(
+                children: [
+                  AppAvatar(name: profile?.name ?? 'Admin'),
+                  const SizedBox(width: 13),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        ListTile(
-                          leading: const Icon(Icons.person),
-                          title: Text(profile.name),
-                          subtitle: const Text('Administrator'),
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.email),
-                          title: const Text('Email'),
-                          subtitle: Text(profile.email),
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.calendar_today),
-                          title: const Text('Account created'),
-                          subtitle: Text(formatDay(profile.createdAt)),
+                        Text(profile?.name ?? 'Admin',
+                            style: AppText.cardTitle),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${profile?.email ?? 'Administrator'} · Administrator',
+                          style: AppText.small,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
+                  ),
+                  const Icon(Icons.chevron_right, color: AppColors.muted),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 24),
-          OutlinedButton.icon(
+          const Padding(
+            padding: EdgeInsets.fromLTRB(2, 18, 2, 10),
+            child: Text('Preferences', style: AppText.sectionTitle),
+          ),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    IconBadge(icon: Icons.alarm),
+                    SizedBox(width: 13),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Usage reminders', style: AppText.cardTitle),
+                          SizedBox(height: 2),
+                          Text(
+                            'How often employees confirm they are still using a tracker.',
+                            style: AppText.small,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                interval.when(
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (error, _) => Text(
+                    'Could not load reminder settings. Apply the latest Supabase migrations.\n$error',
+                    style: AppText.small,
+                  ),
+                  data: (minutes) => Row(
+                    children: [
+                      for (final value in const [40, 60]) ...[
+                        if (value != 40) const SizedBox(width: 10),
+                        Expanded(
+                          child: _IntervalOption(
+                            minutes: value,
+                            selected: minutes == value,
+                            onTap: minutes == value
+                                ? null
+                                : () => _setInterval(context, ref, value),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'A missed reminder notifies administrators but does not end the session.',
+                  style: AppText.small,
+                ),
+              ],
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(2, 18, 2, 10),
+            child: Text('Account', style: AppText.sectionTitle),
+          ),
+          AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                KVRow(
+                  label: 'Email',
+                  value: user.value?.email ?? '—',
+                ),
+                KVRow(
+                  label: 'Account created',
+                  value: user.value == null
+                      ? '—'
+                      : formatDay(user.value!.createdAt),
+                ),
+                const KVRow(
+                  label: 'About',
+                  value: 'Tracker Management · v1.0.0',
+                  divider: false,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          PillButton(
+            label: 'Logout',
+            icon: Icons.logout,
+            variant: PillButtonVariant.outline,
             onPressed: () async {
               try {
                 await ref.read(authServiceProvider).signOut();
@@ -126,10 +169,6 @@ class AppSettingsScreen extends ConsumerWidget {
                 }
               }
             },
-            icon: const Icon(Icons.logout, color: Colors.red),
-            label: const Text('Logout', style: TextStyle(color: Colors.red)),
-            style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Colors.red)),
           ),
         ],
       ),
@@ -152,5 +191,58 @@ class AppSettingsScreen extends ConsumerWidget {
         );
       }
     }
+  }
+}
+
+/// Selectable reminder interval card (40 / 60 minutes).
+class _IntervalOption extends StatelessWidget {
+  final int minutes;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const _IntervalOption({
+    required this.minutes,
+    required this.selected,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.tealSoft : AppColors.surface,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected ? AppColors.teal : AppColors.line,
+          width: 1.5,
+        ),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Container(
+          height: 50,
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                selected ? Icons.check_circle : Icons.circle_outlined,
+                size: 18,
+                color: selected ? AppColors.teal : AppColors.muted,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '$minutes minutes',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? AppColors.teal : AppColors.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

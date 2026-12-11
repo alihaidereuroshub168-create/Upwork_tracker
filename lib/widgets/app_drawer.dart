@@ -1,87 +1,163 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../app_routes.dart';
 import '../providers/providers.dart';
+import '../theme/app_theme.dart';
+import 'ui_kit.dart';
 
+/// Admin navigation drawer matching the design: teal header with initials,
+/// pill-shaped items with the active route highlighted, logout at the foot.
 class AppDrawer extends ConsumerWidget {
   final String currentRoute;
+
   const AppDrawer({super.key, required this.currentRoute});
 
-  Widget _item(BuildContext context, String label, IconData icon, String route) {
-    final selected = currentRoute == route;
-    return ListTile(
-      leading: Icon(icon, color: selected ? const Color(0xFF0F766E) : null),
-      title: Text(label, style: TextStyle(fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
-      selected: selected,
-      selectedTileColor: const Color(0xFF0F766E).withValues(alpha: 0.08),
-      onTap: () {
-        Navigator.pop(context);
-        if (!selected) Navigator.pushNamed(context, route);
-      },
-    );
-  }
+  static const _items = [
+    (AppRoutes.adminDashboard, 'Dashboard', Icons.grid_view_rounded),
+    (AppRoutes.employeeManagement, 'Employee Management', Icons.people_outline),
+    (AppRoutes.addEmployee, 'Add Employee', Icons.person_add_alt),
+    (AppRoutes.trackerManagement, 'Tracker Management', Icons.gps_fixed),
+    (AppRoutes.addTracker, 'Add Tracker', Icons.add_circle_outline),
+    (AppRoutes.trackerAvailability, 'Tracker Availability', Icons.calendar_month),
+    (AppRoutes.pendingRequests, 'Pending Requests', Icons.inbox),
+    (AppRoutes.activeSessions, 'Active Sessions', Icons.timeline),
+    (AppRoutes.notifications, 'Notifications', Icons.notifications_none),
+    (AppRoutes.usageReports, 'Usage Reports', Icons.insert_chart_outlined),
+    (AppRoutes.appSettings, 'Settings', Icons.tune),
+  ];
 
-  Future<void> _signOutAndGo(BuildContext context, WidgetRef ref, String route) async {
+  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
     await ref.read(authServiceProvider).signOut();
     if (!context.mounted) return;
-    Navigator.pushNamedAndRemoveUntil(context, route, (_) => false);
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      AppRoutes.roleSelection,
+      (_) => false,
+    );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final admin = ref.watch(currentAppUserProvider).value;
     return Drawer(
-      child: ListView(
-        padding: EdgeInsets.zero,
+      child: Column(
         children: [
-          DrawerHeader(
-            decoration: const BoxDecoration(color: Color(0xFF0F766E)),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 40, 20, 16),
+            decoration: const BoxDecoration(gradient: AppColors.heroGradient),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                const CircleAvatar(
-                  radius: 26,
-                  backgroundColor: Colors.white,
-                  child: Icon(Icons.admin_panel_settings,
-                      color: Color(0xFF0F766E), size: 30),
+                AppAvatar(
+                  name: admin?.name ?? 'Admin',
+                  size: 46,
+                  background: Colors.white.withValues(alpha: 0.2),
+                  color: Colors.white,
                 ),
-                const SizedBox(height: 10),
-                const Text('Admin Panel',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
                 Text(
-                  admin?.email ?? 'Admin',
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  admin?.name ?? 'Admin',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  admin?.email ?? 'Administrator',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ),
           ),
-          _item(context, 'Dashboard', Icons.dashboard, AppRoutes.adminDashboard),
-          _item(context, 'Employee Management', Icons.people, AppRoutes.employeeManagement),
-          _item(context, 'Add Employee', Icons.person_add, AppRoutes.addEmployee),
-          _item(context, 'Tracker Management', Icons.gps_fixed, AppRoutes.trackerManagement),
-          _item(context, 'Add Tracker', Icons.add_location_alt, AppRoutes.addTracker),
-          _item(context, 'Tracker Availability', Icons.check_circle, AppRoutes.trackerAvailability),
-          _item(context, 'Pending Requests', Icons.pending_actions, AppRoutes.pendingRequests),
-          _item(context, 'Active Sessions', Icons.timelapse, AppRoutes.activeSessions),
-          _item(context, 'Notifications', Icons.notifications, AppRoutes.notifications),
-          _item(context, 'Usage Reports', Icons.bar_chart, AppRoutes.usageReports),
-          _item(context, 'Application Settings', Icons.settings, AppRoutes.appSettings),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.switch_account),
-            title: const Text('Switch Role'),
-            onTap: () => _signOutAndGo(context, ref, AppRoutes.roleSelection),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(10),
+              children: [
+                for (final (route, label, icon) in _items)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: _DrawerItem(
+                      icon: icon,
+                      label: label,
+                      selected: currentRoute == route,
+                      onTap: () {
+                        Navigator.pop(context);
+                        if (currentRoute != route) {
+                          Navigator.pushNamed(context, route);
+                        }
+                      },
+                    ),
+                  ),
+              ],
+            ),
           ),
-          ListTile(
-            leading: const Icon(Icons.logout, color: Colors.red),
-            title: const Text('Logout', style: TextStyle(color: Colors.red)),
-            onTap: () => _signOutAndGo(context, ref, AppRoutes.roleSelection),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: _DrawerItem(
+              icon: Icons.logout,
+              label: 'Logout',
+              color: AppColors.redFg,
+              onTap: () => _signOut(context, ref),
+            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DrawerItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color? color;
+
+  const _DrawerItem({
+    required this.icon,
+    required this.label,
+    this.selected = false,
+    required this.onTap,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = color ?? (selected ? AppColors.teal : AppColors.ink);
+    return Material(
+      color: selected ? AppColors.tealSoft : Colors.transparent,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 42),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          child: Row(
+            children: [
+              Icon(icon, size: 22, color: fg),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: fg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

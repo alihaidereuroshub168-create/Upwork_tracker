@@ -13,7 +13,7 @@ void main() {
     );
 
     expect(find.text('Tracker Management'), findsOneWidget);
-    expect(find.text('Continue as'), findsOneWidget);
+    expect(find.text('Who is signing in?'), findsOneWidget);
     expect(find.text('Admin'), findsOneWidget);
     expect(find.text('Employee'), findsOneWidget);
   });

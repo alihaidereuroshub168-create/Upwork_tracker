@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app_routes.dart';
 import '../../providers/providers.dart';
+import '../../widgets/ui_kit.dart';
 
 // Wired to Supabase Auth: real sign-in. An employee account is rejected
 // here (it belongs on the Employee Login screen).
@@ -86,82 +87,131 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Admin Login')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 24),
-              const CircleAvatar(
-                  radius: 40,
-                  backgroundColor: Color(0xFF0F766E),
-                  child: Icon(Icons.admin_panel_settings,
-                      color: Colors.white, size: 44)),
-              const SizedBox(height: 16),
-              const Text('Welcome back',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-              Text('Sign in to the admin panel',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.grey[600])),
-              const SizedBox(height: 32),
-              TextFormField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                    labelText: 'Email', prefixIcon: Icon(Icons.email)),
-                validator: (v) => (v == null || v.isEmpty)
-                    ? 'Email is required'
-                    : (!v.contains('@') ? 'Enter a valid email' : null),
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _password,
-                obscureText: _obscure,
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  prefixIcon: const Icon(Icons.lock),
-                  suffixIcon: IconButton(
-                      icon: Icon(
-                          _obscure ? Icons.visibility : Icons.visibility_off),
-                      onPressed: () => setState(() => _obscure = !_obscure)),
-                ),
-                validator: (v) =>
-                    (v == null || v.isEmpty) ? 'Password is required' : null,
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: _resetPassword,
-                  child: const Text('Forgot Password?'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              ElevatedButton(
-                onPressed: _busy ? null : _login,
-                child: _busy
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GradientHeader(
+              bottomRadius: 32,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 26, 24, 30),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(20),
                         ),
-                      )
-                    : const Text('Login', style: TextStyle(fontSize: 16)),
+                        child: const Icon(
+                          Icons.admin_panel_settings_outlined,
+                          color: Colors.white,
+                          size: 32,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Admin Login',
+                        style: TextStyle(
+                          fontSize: 27,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Sign in to manage employees, trackers and requests.',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          height: 1.55,
+                          color: Colors.white.withValues(alpha: 0.9),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: () => Navigator.pushNamedAndRemoveUntil(
-                    context, AppRoutes.roleSelection, (_) => false),
-                child: const Text('Back to Role Selection'),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppField(
+                      label: 'Email',
+                      child: TextFormField(
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(
+                          hintText: 'you@company.com',
+                          prefixIcon: Icon(Icons.mail_outline),
+                        ),
+                        validator: (v) => (v == null || v.isEmpty)
+                            ? 'Email is required'
+                            : (!v.contains('@')
+                                ? 'Enter a valid email'
+                                : null),
+                      ),
+                    ),
+                    AppField(
+                      label: 'Password',
+                      margin: EdgeInsets.zero,
+                      child: TextFormField(
+                        controller: _password,
+                        obscureText: _obscure,
+                        decoration: InputDecoration(
+                          hintText: 'Your password',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscure
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                            onPressed: () =>
+                                setState(() => _obscure = !_obscure),
+                          ),
+                        ),
+                        validator: (v) => (v == null || v.isEmpty)
+                            ? 'Password is required'
+                            : null,
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _resetPassword,
+                        child: const Text('Forgot password?'),
+                      ),
+                    ),
+                    PillButton(
+                      label: 'Login',
+                      icon: Icons.lock_outline,
+                      busy: _busy,
+                      onPressed: _login,
+                    ),
+                    const SizedBox(height: 14),
+                    PillButton(
+                      label: 'Back to role selection',
+                      icon: Icons.arrow_back,
+                      variant: PillButtonVariant.outline,
+                      onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                        context,
+                        AppRoutes.roleSelection,
+                        (_) => false,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

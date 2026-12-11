@@ -1,34 +1,46 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../app_routes.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ui_kit.dart';
 
 class RoleSelectionScreen extends StatelessWidget {
   const RoleSelectionScreen({super.key});
 
-  Widget _roleCard(BuildContext context, {required IconData icon, required String title, required String subtitle, required String route}) {
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.pushNamed(context, route),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            children: [
-              CircleAvatar(radius: 28, backgroundColor: const Color(0xFF0F766E).withValues(alpha: 0.12), child: Icon(icon, color: const Color(0xFF0F766E), size: 30)),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 4),
-                    Text(subtitle, style: TextStyle(color: Colors.grey[600])),
-                  ],
+  Widget _roleCard(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String route,
+  }) {
+    return AppCard(
+      onTap: () => Navigator.pushNamed(context, route),
+      padding: const EdgeInsets.all(19),
+      margin: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          IconBadge(icon: icon, size: 56, radius: 18, iconSize: 28),
+          const SizedBox(width: 15),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
                 ),
-              ),
-              const Icon(Icons.arrow_forward_ios, size: 18, color: Colors.grey),
-            ],
+                const SizedBox(height: 3),
+                Text(subtitle, style: AppText.small),
+              ],
+            ),
           ),
-        ),
+          const Icon(Icons.chevron_right, color: AppColors.muted),
+        ],
       ),
     );
   }
@@ -36,26 +48,98 @@ class RoleSelectionScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const CircleAvatar(radius: 40, backgroundColor: Color(0xFF0F766E), child: Icon(Icons.gps_fixed, color: Colors.white, size: 44)),
-              const SizedBox(height: 20),
-              const Text('Tracker Management', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              Text('Manage company trackers, requests and live sessions', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey[600], fontSize: 15)),
-              const SizedBox(height: 36),
-              const Text('Continue as', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 12),
-              _roleCard(context, icon: Icons.admin_panel_settings, title: 'Admin', subtitle: 'Manage employees, trackers & reports', route: AppRoutes.adminLogin),
-              const SizedBox(height: 12),
-              _roleCard(context, icon: Icons.person, title: 'Employee', subtitle: 'Request trackers & view my usage', route: AppRoutes.employeeLogin),
-            ],
-          ),
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GradientHeader(
+              bottomRadius: 32,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 26, 24, 30),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Icon(
+                          Icons.gps_fixed,
+                          color: Colors.white,
+                          size: 34,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Tracker Management',
+                        style: TextStyle(
+                          fontSize: 27,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Assign, request and monitor company trackers in one place.',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          height: 1.55,
+                          color: Colors.white.withValues(alpha: 0.9),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 26),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(left: 2, bottom: 4),
+                    child: Text(
+                      'Who is signing in?',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 2, bottom: 18, top: 4),
+                    child: Text(
+                      'Choose your role to continue to the login screen.',
+                      style: AppText.small,
+                    ),
+                  ),
+                  _roleCard(
+                    context,
+                    icon: Icons.shield_outlined,
+                    title: 'Admin',
+                    subtitle: 'Manage employees, trackers, requests and reports.',
+                    route: AppRoutes.adminLogin,
+                  ),
+                  _roleCard(
+                    context,
+                    icon: Icons.person_outline,
+                    title: 'Employee',
+                    subtitle:
+                        'Request a tracker and track your usage sessions.',
+                    route: AppRoutes.employeeLogin,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

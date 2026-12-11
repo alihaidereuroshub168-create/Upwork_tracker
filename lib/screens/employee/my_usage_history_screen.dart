@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app_routes.dart';
 import '../../models/app_user.dart';
 import '../../models/tracker_session.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
+import '../../widgets/stat_card.dart';
+import '../../widgets/ui_kit.dart';
 
 class MyUsageHistoryScreen extends ConsumerWidget {
   const MyUsageHistoryScreen({super.key});
@@ -13,6 +17,7 @@ class MyUsageHistoryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(title: const Text('My Usage History')),
+      bottomNavigationBar: const EmployeeBottomNav(currentIndex: 3),
       body: ref.watch(currentAppUserProvider).when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) =>
@@ -27,44 +32,59 @@ class MyUsageHistoryScreen extends ConsumerWidget {
                         const Center(child: CircularProgressIndicator()),
                     error: (error, _) => Center(
                         child: Text('Could not load usage history: $error')),
-                    data: (sessions) => sessions.isEmpty
-                        ? const Center(child: Text('No usage history yet.'))
-                        : ListView.builder(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: sessions.length,
-                            itemBuilder: (context, index) {
-                              final session = sessions[index];
-                              final active = session.isActive;
-                              return Card(
-                                child: ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor:
-                                        (active ? Colors.green : Colors.grey)
-                                            .withValues(alpha: 0.12),
-                                    child: Icon(
-                                      Icons.gps_fixed,
-                                      color:
-                                          active ? Colors.green : Colors.grey,
-                                    ),
-                                  ),
-                                  title: _TrackerTitle(
-                                    trackerId: session.trackerId,
-                                    duration:
-                                        formatDurationShort(session.duration),
-                                  ),
-                                  subtitle: Text(
-                                      '${formatDayTime(session.startTime)}\n${session.status.label}'),
-                                  isThreeLine: true,
-                                  trailing: active
-                                      ? const Chip(
-                                          label: Text('LIVE'),
-                                          side: BorderSide.none,
-                                        )
-                                      : null,
+                    data: (sessions) {
+                      final totalMinutes = sessions.fold<int>(
+                        0,
+                        (sum, s) => sum + s.duration.inMinutes,
+                      );
+                      return ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: StatCard(
+                                  label: 'Total sessions',
+                                  value: '${sessions.length}',
+                                  icon: Icons.history,
+                                  color: AppColors.teal,
                                 ),
-                              );
-                            },
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: StatCard(
+                                  label: 'Total usage',
+                                  value: formatDurationShort(
+                                      Duration(minutes: totalMinutes)),
+                                  icon: Icons.schedule,
+                                  color: AppColors.teal,
+                                ),
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: 16),
+                          if (sessions.isEmpty)
+                            const EmptyState(
+                              icon: Icons.history,
+                              title: 'No usage history yet',
+                              body:
+                                  'Your completed and active sessions will appear here.',
+                            )
+                          else
+                            for (final session in sessions)
+                              _HistoryCard(session: session),
+                          if (sessions.isNotEmpty)
+                            const SizedBox(height: 8),
+                          PillButton(
+                            label: 'Request another tracker',
+                            icon: Icons.send,
+                            variant: PillButtonVariant.tonal,
+                            onPressed: () => Navigator.pushNamed(
+                                context, AppRoutes.requestTracker),
+                          ),
+                        ],
+                      );
+                    },
                   );
             },
           ),
@@ -72,19 +92,43 @@ class MyUsageHistoryScreen extends ConsumerWidget {
   }
 }
 
-class _TrackerTitle extends ConsumerWidget {
-  final String trackerId;
-  final String duration;
+class _HistoryCard extends ConsumerWidget {
+  final TrackerSession session;
 
-  const _TrackerTitle({required this.trackerId, required this.duration});
+  const _HistoryCard({required this.session});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tracker = ref.watch(employeeTrackerByIdProvider(trackerId));
-    final code = tracker.value?.trackerId;
-    return Text(
-      '${code ?? 'Tracker'} • $duration',
-      style: const TextStyle(fontWeight: FontWeight.bold),
+    final tracker = ref
+        .watch(employeeTrackerByIdProvider(session.trackerId))
+        .value;
+    final active = session.isActive;
+    return RowCard(
+      leading: IconBadge(
+        icon: Icons.gps_fixed,
+        background: active ? AppColors.blueBg : AppColors.tealSoft,
+        color: active ? AppColors.blueFg : AppColors.teal,
+      ),
+      title: tracker?.trackerId ?? 'Tracker',
+      lines: [
+        formatDayTime(session.startTime),
+        session.status.label,
+      ],
+      trailing: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            formatDurationShort(session.duration),
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          StatusChip(status: active ? 'Live' : session.status.label),
+        ],
+      ),
     );
   }
 }

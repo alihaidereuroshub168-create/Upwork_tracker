@@ -5,19 +5,98 @@ import '../../app_routes.dart';
 import '../../models/tracker.dart';
 import '../../models/tracker_session.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/app_drawer.dart';
-import '../../widgets/section_title.dart';
+import '../../widgets/stat_card.dart';
+import '../../widgets/ui_kit.dart';
 
 class UsageReportsScreen extends ConsumerStatefulWidget {
   const UsageReportsScreen({super.key});
 
   @override
-  ConsumerState<UsageReportsScreen> createState() => _UsageReportsScreenState();
+  ConsumerState<UsageReportsScreen> createState() =>
+      _UsageReportsScreenState();
 }
 
 class _UsageReportsScreenState extends ConsumerState<UsageReportsScreen> {
   String _period = 'Week';
+
+  static const _weekLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _monthLabels = ['Week 1', 'Week 2', 'Week 3', 'Week 4'];
+
+  /// Minutes per chart column, computed from the sessions in the period.
+  List<int> _chartData(List<TrackerSession> sessions) {
+    final bucketCount =
+        _period == 'Week' ? _weekLabels.length : _monthLabels.length;
+    final totals = List<int>.filled(bucketCount, 0);
+    final now = DateTime.now();
+    for (final session in sessions) {
+      final date = session.startTime;
+      if (_period == 'Week') {
+        final daysAgo = now.difference(date).inDays;
+        if (daysAgo >= 7) continue;
+        final index = (date.weekday - 1).clamp(0, 6);
+        totals[index] += session.duration.inMinutes;
+      } else {
+        final daysAgo = now.difference(date).inDays;
+        if (daysAgo >= 28) continue;
+        final index = (3 - (daysAgo ~/ 7)).clamp(0, 3);
+        totals[index] += session.duration.inMinutes;
+      }
+    }
+    return totals;
+  }
+
+  Widget _segmented() {
+    Widget button(String label, String value) {
+      final active = _period == value;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => setState(() => _period = value),
+          child: Container(
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: active ? AppColors.surface : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: active
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x1F000000),
+                        blurRadius: 5,
+                        offset: Offset(0, 1),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: active ? AppColors.teal : AppColors.muted,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.tealSoft,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        children: [
+          button('This week', 'Week'),
+          button('This month', 'Month'),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +107,11 @@ class _UsageReportsScreenState extends ConsumerState<UsageReportsScreen> {
     };
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Usage Reports')),
+      appBar: adminAppBar(
+        context,
+        title: 'Usage Reports',
+        bell: false,
+      ),
       drawer: const AppDrawer(currentRoute: AppRoutes.usageReports),
       body: report.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -39,147 +122,196 @@ class _UsageReportsScreenState extends ConsumerState<UsageReportsScreen> {
           ),
         ),
         data: (data) {
-          final users = data.perEmployee.entries.toList()
-            ..sort((a, b) => (b.value['totalMinutes'] as int)
-                .compareTo(a.value['totalMinutes'] as int));
-          final maxMinutes = users.isEmpty
+          final labels =
+              _period == 'Week' ? _weekLabels : _monthLabels;
+          final minutes = _chartData(data.recentSessions);
+          final maxMinutes =
+              minutes.isEmpty ? 0 : minutes.reduce((a, b) => a > b ? a : b);
+          final totalHours = data.totalMinutes / 60;
+          final avgMinutes = data.totalSessions == 0
               ? 0
-              : users
-                  .map((entry) => entry.value['totalMinutes'] as int)
-                  .reduce((a, b) => a > b ? a : b);
+              : (data.totalMinutes / data.totalSessions).round();
 
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  children: ['Week', 'Month']
-                      .map(
-                        (period) => ChoiceChip(
-                          label: Text('This $period'),
-                          selected: _period == period,
-                          onSelected: (_) => setState(() => _period = period),
-                        ),
-                      )
-                      .toList(),
-                ),
-                const SizedBox(height: 16),
-                Row(
+          final perTracker = data.perTracker.entries.toList()
+            ..sort((a, b) => (b.value['sessions'] as int)
+                .compareTo(a.value['sessions'] as int));
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+            children: [
+              _segmented(),
+              const SizedBox(height: 14),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: _summary(
-                        'Total Hours',
-                        '${(data.totalMinutes / 60).toStringAsFixed(1)}h',
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Tracker usage hours',
+                            style: AppText.cardTitle,
+                          ),
+                        ),
+                        StatusChip(
+                          status: '${totalHours.toStringAsFixed(1)} hrs total',
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _summary('Sessions', '${data.totalSessions}'),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _summary('Active Users', '${users.length}'),
-                    ),
-                  ],
-                ),
-                const SectionTitle(title: 'Top Users (hours)'),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: users.isEmpty
-                        ? const Text('No sessions in this period.')
-                        : Column(
-                            children: users.take(10).map((entry) {
-                              final minutes =
-                                  entry.value['totalMinutes'] as int;
-                              final fraction =
-                                  maxMinutes == 0 ? 0.0 : minutes / maxMinutes;
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: Row(
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 150,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          for (var i = 0; i < labels.length; i++)
+                            Expanded(
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 5),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.end,
                                   children: [
-                                    SizedBox(
-                                      width: 110,
-                                      child: Text(
-                                        entry.value['name'] as String,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w600),
+                                    Text(
+                                      '${(minutes[i] / 60).toStringAsFixed(0)}h',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.teal,
                                       ),
                                     ),
-                                    Expanded(
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(6),
-                                        child: LinearProgressIndicator(
-                                          value: fraction,
-                                          minHeight: 14,
-                                          backgroundColor: Colors.grey[200],
-                                          color: const Color(0xFF0F766E),
+                                    const SizedBox(height: 7),
+                                    Container(
+                                      height: maxMinutes == 0
+                                          ? 6
+                                          : (minutes[i] /
+                                                      maxMinutes *
+                                                      92)
+                                                  .clamp(6, 92)
+                                                  .toDouble(),
+                                      decoration: const BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Color(0xFF14A08F),
+                                            AppColors.teal,
+                                          ],
+                                        ),
+                                        borderRadius: BorderRadius.vertical(
+                                          top: Radius.circular(9),
+                                          bottom: Radius.circular(4),
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 10),
+                                    const SizedBox(height: 7),
                                     Text(
-                                        '${(minutes / 60).toStringAsFixed(1)}h'),
+                                      labels[i],
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
                                   ],
                                 ),
-                              );
-                            }).toList(),
-                          ),
-                  ),
-                ),
-                const SectionTitle(title: 'Recent Sessions'),
-                if (data.recentSessions.isEmpty)
-                  const Card(
-                    child: ListTile(title: Text('No sessions in this period.')),
-                  )
-                else
-                  ...data.recentSessions.take(5).map(
-                        (TrackerSession session) => Card(
-                          child: ListTile(
-                            leading: const Icon(Icons.gps_fixed,
-                                color: Color(0xFF0F766E)),
-                            title: Text(trackerCodes[session.trackerId] ??
-                                'Tracker ${_shortId(session.trackerId)}'),
-                            subtitle: Text(formatDayTime(session.startTime)),
-                            trailing: Text(
-                              formatDurationShort(session.duration),
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.bold),
+                              ),
                             ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: StatCard(
+                      label: 'Total sessions',
+                      value: '${data.totalSessions}',
+                      icon: Icons.timeline,
+                      color: AppColors.teal,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: StatCard(
+                      label: 'Avg. session',
+                      value: formatDurationShort(
+                          Duration(minutes: avgMinutes)),
+                      icon: Icons.schedule,
+                      color: AppColors.teal,
+                    ),
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(2, 18, 2, 10),
+                child: Text('Most used trackers', style: AppText.sectionTitle),
+              ),
+              if (perTracker.isEmpty)
+                const AppCard(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                  child: Text('No sessions in this period.',
+                      style: AppText.small),
+                )
+              else
+                for (final entry in perTracker.take(3))
+                  AppCard(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                trackerCodes[entry.key] ??
+                                    'Tracker ${entry.key.substring(0, 6)}',
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.ink,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${entry.value['sessions']} uses',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 9),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: perTracker.isEmpty
+                                ? 0
+                                : ((entry.value['sessions'] as int) /
+                                        (perTracker.first.value['sessions']
+                                            as int))
+                                    .clamp(0.0, 1.0),
+                            minHeight: 8,
+                            backgroundColor: AppColors.line,
+                            color: AppColors.teal,
                           ),
                         ),
-                      ),
-              ],
-            ),
+                      ],
+                    ),
+                  ),
+            ],
           );
         },
       ),
     );
   }
-
-  Widget _summary(String label, String value) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          children: [
-            Text(value,
-                style:
-                    const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Text(label,
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                textAlign: TextAlign.center),
-          ],
-        ),
-      ),
-    );
-  }
 }
-
-String _shortId(String id) =>
-    id.length > 8 ? id.substring(0, 8).toUpperCase() : id.toUpperCase();

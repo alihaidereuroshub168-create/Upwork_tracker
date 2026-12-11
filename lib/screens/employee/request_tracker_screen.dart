@@ -3,12 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app_routes.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
+import '../../widgets/ui_kit.dart';
 
 // Wired to Supabase: submits a real tracker request. The route argument
 // is the asset_trackers.id uuid of the tracker (passed from Available
-// Trackers). Visual design and text unchanged; dates now default to
-// today / today + 3 days instead of the prototype's fixed dates.
+// Trackers). Dates default to today / today + 3 days.
 class RequestTrackerScreen extends ConsumerStatefulWidget {
   const RequestTrackerScreen({super.key});
   @override
@@ -115,6 +116,7 @@ class _RequestTrackerScreenState extends ConsumerState<RequestTrackerScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Request Tracker')),
+      bottomNavigationBar: const EmployeeBottomNav(currentIndex: 2),
       body: availableAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(
@@ -128,105 +130,103 @@ class _RequestTrackerScreenState extends ConsumerState<RequestTrackerScreen> {
         ),
         data: (available) {
           if (available.isEmpty) {
-            return const Center(
-              child: Text('No trackers available right now.'),
+            return const EmptyState(
+              icon: Icons.gps_off,
+              title: 'No trackers available',
+              body: 'All trackers are in use right now. Try again shortly.',
             );
           }
-          // Default to the first available tracker when the passed-in
-          // id is not in the list (e.g. it was just taken).
           if (!available.any((t) => t.id == _trackerId)) {
             _trackerId = available.first.id;
           }
-          final tracker = available.firstWhere((t) => t.id == _trackerId);
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             child: Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Card(
-                    child: ListTile(
-                      leading: const CircleAvatar(
-                          backgroundColor: Color(0xFF0F766E),
-                          child: Icon(Icons.gps_fixed, color: Colors.white)),
-                      title: Text(tracker.trackerId,
-                          style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: const Text('Available'),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 2, bottom: 18),
+                    child: Text(
+                      'Your request goes to the admin for approval. You will be notified once it is approved.',
+                      style: AppText.small,
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    initialValue: _trackerId,
-                    decoration: const InputDecoration(
-                        labelText: 'Select Tracker',
-                        prefixIcon: Icon(Icons.gps_fixed)),
-                    items: available
-                        .map((t) => DropdownMenuItem(
-                            value: t.id, child: Text(t.trackerId)))
-                        .toList(),
-                    onChanged: (v) => setState(() => _trackerId = v!),
-                    validator: (v) =>
-                        (v == null || v.isEmpty) ? 'Select a tracker' : null,
+                  AppField(
+                    label: 'Select tracker',
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _trackerId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.gps_fixed),
+                      ),
+                      items: available
+                          .map((t) => DropdownMenuItem(
+                              value: t.id, child: Text(t.trackerId)))
+                          .toList(),
+                      onChanged: (v) => setState(() => _trackerId = v!),
+                      validator: (v) =>
+                          (v == null || v.isEmpty) ? 'Select a tracker' : null,
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _purpose,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                        labelText: 'Purpose of use',
-                        prefixIcon: Icon(Icons.description),
-                        alignLabelWithHint: true),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Purpose is required'
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
                   Row(
                     children: [
                       Expanded(
-                        child: TextFormField(
-                          controller: _from,
-                          readOnly: true,
-                          decoration: const InputDecoration(
-                              labelText: 'From Date',
-                              prefixIcon: Icon(Icons.calendar_today)),
-                          onTap: () => _pickDate(_from),
+                        child: AppField(
+                          label: 'From date',
+                          child: TextFormField(
+                            controller: _from,
+                            readOnly: true,
+                            decoration: const InputDecoration(
+                              prefixIcon: Icon(Icons.calendar_today_outlined),
+                            ),
+                            onTap: () => _pickDate(_from),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: TextFormField(
-                          controller: _to,
-                          readOnly: true,
-                          decoration: const InputDecoration(
-                              labelText: 'To Date',
-                              prefixIcon: Icon(Icons.calendar_today)),
-                          onTap: () => _pickDate(_to),
+                        child: AppField(
+                          label: 'To date',
+                          child: TextFormField(
+                            controller: _to,
+                            readOnly: true,
+                            decoration: const InputDecoration(
+                              prefixIcon: Icon(Icons.calendar_today_outlined),
+                            ),
+                            onTap: () => _pickDate(_to),
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 24),
-                  ElevatedButton(
-                    onPressed: _submitting ? null : _submit,
-                    child: _submitting
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Text('Submit Request',
-                            style: TextStyle(fontSize: 16)),
+                  AppField(
+                    label: 'Purpose of use',
+                    child: TextFormField(
+                      controller: _purpose,
+                      maxLines: 4,
+                      decoration: const InputDecoration(
+                        hintText: 'e.g. Delivery route verification',
+                        alignLabelWithHint: true,
+                      ),
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Purpose is required'
+                          : null,
+                    ),
+                  ),
+                  PillButton(
+                    label: _submitting ? 'Submitting…' : 'Submit request',
+                    icon: Icons.send,
+                    busy: _submitting,
+                    onPressed: _submit,
                   ),
                   const SizedBox(height: 12),
-                  OutlinedButton(
+                  PillButton(
+                    label: 'Browse available trackers',
+                    variant: PillButtonVariant.outline,
                     onPressed: () => Navigator.pushNamed(
                         context, AppRoutes.availableTrackers),
-                    child: const Text('Browse Available Trackers'),
                   ),
                 ],
               ),

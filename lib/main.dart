@@ -31,6 +31,7 @@ import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/employee/employee_dashboard_screen.dart';
 import 'screens/role_selection_screen.dart';
 import 'screens/auth/set_password_screen.dart';
+import 'theme/app_theme.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -79,44 +80,7 @@ class TrackerApp extends ConsumerWidget {
     return MaterialApp(
       title: 'Upwork Tracker',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: teal,
-          primary: teal,
-          secondary: const Color(0xFFF59E0B),
-          surface: Colors.white,
-        ),
-        scaffoldBackgroundColor: bg,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: teal,
-          foregroundColor: Colors.white,
-          centerTitle: false,
-          elevation: 0,
-        ),
-        cardTheme: CardThemeData(
-          color: Colors.white,
-          elevation: 1,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: teal,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
-      ),
+      theme: AppTheme.light(),
       // No initialRoute here: _RootDecider picks the first screen from
       // the login state. All named routes still work via AppRoutes.
       home: const _ReminderWiring(child: _RootDecider()),

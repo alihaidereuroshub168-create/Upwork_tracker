@@ -1,17 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app_routes.dart';
 import '../../models/tracker_request.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../widgets/app_drawer.dart';
-import '../../widgets/tracker_card.dart';
-import '../../app_routes.dart';
+import '../../widgets/ui_kit.dart';
 
 // Wired to Supabase: lists pending requests; Approve creates the session
-// and marks the tracker In Use, Reject frees the tracker again. The
-// human tracker code (TRK-101) is looked up from trackersProvider using
-// the request's tracker uuid. Layout and text unchanged.
+// and marks the tracker In Use, Reject frees the tracker again.
 class PendingRequestsScreen extends ConsumerStatefulWidget {
   const PendingRequestsScreen({super.key});
   @override
@@ -19,7 +18,8 @@ class PendingRequestsScreen extends ConsumerStatefulWidget {
       _PendingRequestsScreenState();
 }
 
-class _PendingRequestsScreenState extends ConsumerState<PendingRequestsScreen> {
+class _PendingRequestsScreenState
+    extends ConsumerState<PendingRequestsScreen> {
   /// Id of the request currently being decided (buttons disabled meanwhile).
   String? _busyRequestId;
 
@@ -67,14 +67,17 @@ class _PendingRequestsScreenState extends ConsumerState<PendingRequestsScreen> {
   @override
   Widget build(BuildContext context) {
     final requestsAsync = ref.watch(pendingRequestsProvider);
-    // uuid -> human code (TRK-101) for display.
     final trackerCodes = <String, String>{};
     for (final t in ref.watch(trackersProvider).value ?? []) {
       trackerCodes[t.id] = t.trackerId;
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Pending Requests')),
+      appBar: adminAppBar(
+        context,
+        title: 'Pending Requests',
+        bell: false,
+      ),
       drawer: const AppDrawer(currentRoute: AppRoutes.pendingRequests),
       body: requestsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -88,71 +91,110 @@ class _PendingRequestsScreenState extends ConsumerState<PendingRequestsScreen> {
           ),
         ),
         data: (requests) {
-          if (requests.isEmpty) {
-            return const Center(
-              child: Text('No pending requests.'),
-            );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: requests.length,
-            itemBuilder: (_, i) {
-              final r = requests[i];
-              final code = trackerCodes[r.trackerId] ?? r.trackerName;
-              final busy = _busyRequestId == r.id;
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(r.employeeName,
-                              style: const TextStyle(
-                                  fontSize: 16, fontWeight: FontWeight.bold)),
-                          StatusChip(status: r.status.label),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text('Tracker: $code • ${formatDay(r.requestedAt)}'),
-                      Text('Purpose: ${r.purpose}'),
-                      const SizedBox(height: 12),
-                      if (r.status == RequestStatus.pending)
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 2, bottom: 16),
+                child: Text(
+                  requests.isEmpty
+                      ? 'All caught up'
+                      : '${requests.length} request${requests.length > 1 ? 's' : ''} waiting for your decision',
+                  style: AppText.small,
+                ),
+              ),
+              if (requests.isEmpty)
+                const EmptyState(
+                  icon: Icons.check_circle_outline,
+                  title: 'No pending requests',
+                  body: 'New employee requests will appear here for approval.',
+                )
+              else
+                for (final r in requests)
+                  AppCard(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            AppAvatar(name: r.employeeName),
+                            const SizedBox(width: 13),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(r.employeeName,
+                                      style: AppText.cardTitle),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Requested ${formatDayTime(r.requestedAt)}',
+                                    style: AppText.small,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const StatusChip(status: 'Pending'),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        KVRow(
+                          label: 'Tracker',
+                          value: trackerCodes[r.trackerId] ??
+                              (r.trackerName.isEmpty
+                                  ? (r.trackerCode ?? '—')
+                                  : r.trackerName),
+                        ),
+                        KVRow(
+                          label: 'Dates',
+                          value:
+                              '${formatDay(r.fromDate)} → ${formatDay(r.toDate)}',
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(
+                            r.purpose.isEmpty
+                                ? 'No purpose provided.'
+                                : r.purpose,
+                            style: AppText.body.copyWith(fontSize: 13.5),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
                         Row(
                           children: [
                             Expanded(
-                              child: ElevatedButton(
-                                onPressed: busy ? null : () => _decide(r, true),
-                                style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.green),
-                                child: const Text('Approve'),
+                              child: PillButton(
+                                label: 'Reject',
+                                icon: Icons.close,
+                                variant: PillButtonVariant.outline,
+                                busy: _busyRequestId == r.id,
+                                onPressed: () => _decide(r, false),
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 10),
                             Expanded(
-                              child: OutlinedButton(
-                                onPressed:
-                                    busy ? null : () => _decide(r, false),
-                                style: OutlinedButton.styleFrom(
-                                    foregroundColor: Colors.red,
-                                    side: const BorderSide(color: Colors.red)),
-                                child: const Text('Reject'),
+                              child: PillButton(
+                                label: 'Approve',
+                                icon: Icons.check,
+                                busy: _busyRequestId == r.id,
+                                onPressed: () => _decide(r, true),
                               ),
                             ),
                           ],
-                        )
-                      else
-                        Text('Decision: ${r.status.label}',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: statusColor(r.status.label))),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+              if (requests.isEmpty) const SizedBox(height: 4),
+              const SizedBox(height: 8),
+              PillButton(
+                label: 'Check tracker availability',
+                icon: Icons.calendar_month,
+                variant: PillButtonVariant.tonal,
+                onPressed: () =>
+                    Navigator.pushNamed(context, AppRoutes.trackerAvailability),
+              ),
+            ],
           );
         },
       ),

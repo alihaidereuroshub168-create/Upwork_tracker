@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../widgets/app_drawer.dart';
+
 import '../../app_routes.dart';
 import '../../providers/providers.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/app_drawer.dart';
+import '../../widgets/ui_kit.dart';
 
 class AddEmployeeScreen extends ConsumerStatefulWidget {
   const AddEmployeeScreen({super.key});
@@ -33,14 +36,22 @@ class _AddEmployeeScreenState extends ConsumerState<AddEmployeeScreen> {
     super.dispose();
   }
 
-  Widget _field(TextEditingController c, String label, IconData icon,
-      {TextInputType type = TextInputType.text}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+  Widget _field(
+    TextEditingController c,
+    String label,
+    IconData icon, {
+    TextInputType type = TextInputType.text,
+    String? hint,
+  }) {
+    return AppField(
+      label: label,
       child: TextFormField(
         controller: c,
         keyboardType: type,
-        decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
+        decoration: InputDecoration(
+          hintText: hint,
+          prefixIcon: Icon(icon),
+        ),
         validator: (v) =>
             (v == null || v.trim().isEmpty) ? '$label is required' : null,
       ),
@@ -79,44 +90,71 @@ class _AddEmployeeScreenState extends ConsumerState<AddEmployeeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Employee')),
+      appBar: adminAppBar(
+        context,
+        title: 'Add Employee',
+        bell: false,
+      ),
       drawer: const AppDrawer(currentRoute: AppRoutes.addEmployee),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _field(_name, 'Full Name', Icons.person),
-              _field(_email, 'Email', Icons.email,
-                  type: TextInputType.emailAddress),
-              _field(_phone, 'Phone', Icons.phone, type: TextInputType.phone),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
+              const Padding(
+                padding: EdgeInsets.only(left: 2, bottom: 18),
+                child: Text(
+                  'Create an employee account. They receive an email invite and set their own password before requesting trackers.',
+                  style: AppText.small,
+                ),
+              ),
+              _field(
+                _name,
+                'Full name',
+                Icons.person_outline,
+                hint: 'e.g. Ali Raza',
+              ),
+              _field(
+                _email,
+                'Email',
+                Icons.mail_outline,
+                type: TextInputType.emailAddress,
+                hint: 'name@company.com',
+              ),
+              _field(
+                _phone,
+                'Phone',
+                Icons.phone_outlined,
+                type: TextInputType.phone,
+                hint: '+92 300 0000000',
+              ),
+              AppField(
+                label: 'Department',
                 child: DropdownButtonFormField<String>(
                   initialValue: _department,
                   decoration: const InputDecoration(
-                      labelText: 'Department',
-                      prefixIcon: Icon(Icons.business)),
+                    prefixIcon: Icon(Icons.business_outlined),
+                  ),
                   items: _departments
                       .map((d) => DropdownMenuItem(value: d, child: Text(d)))
                       .toList(),
                   onChanged: (v) => setState(() => _department = v!),
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 24),
-                child: Text(
-                  'An email invitation will be sent so the employee can verify their address and set up access.',
-                ),
+              const SizedBox(height: 6),
+              PillButton(
+                label: _saving ? 'Sending invite…' : 'Add employee',
+                icon: Icons.check,
+                busy: _saving,
+                onPressed: _save,
               ),
-              ElevatedButton(
-                onPressed: _saving ? null : _save,
-                child: Text(
-                  _saving ? 'Saving...' : 'Save Employee',
-                  style: const TextStyle(fontSize: 16),
-                ),
+              const SizedBox(height: 12),
+              PillButton(
+                label: 'Cancel',
+                variant: PillButtonVariant.outline,
+                onPressed: () => Navigator.pop(context),
               ),
             ],
           ),
