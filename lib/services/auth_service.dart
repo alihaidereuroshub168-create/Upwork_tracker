@@ -128,6 +128,17 @@ class AuthService {
     );
   }
 
+  /// Re-sends the "set your password" email to an employee who already has
+  /// an account — for an invite link that expired or was already tapped.
+  /// create-employee cannot do this (Supabase refuses an email that is
+  /// already registered), so this goes through the resend-invite function.
+  Future<void> resendInvite(String email) async {
+    await _client.functions.invoke(
+      'resend-invite',
+      body: <String, dynamic>{'email': email.trim()},
+    );
+  }
+
   /// Deactivate an employee while preserving their profile and history.
   Future<void> deactivateEmployee(String employeeId) async {
     await _client.rpc(

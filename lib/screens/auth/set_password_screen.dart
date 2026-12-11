@@ -58,11 +58,20 @@ class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen> {
 
       if (!mounted) return;
 
-      // No navigation here: clearing these flags lets _RootDecider
-      // re-run and send the signed-in user to their normal dashboard
-      // (or Role Selection if there is no active profile).
+      // Clearing these flags lets _RootDecider re-run and send the
+      // signed-in user to their normal dashboard (or Role Selection if
+      // there is no active profile).
+      final messenger = ScaffoldMessenger.of(context);
       passwordSetupRequired.value = false;
-      ScaffoldMessenger.of(context).showSnackBar(
+      // On a WARM start this screen was pushed over the previous stack
+      // (see _openSetPassword), so it has to be popped to reveal the
+      // dashboard _RootDecider now renders at the root. On a cold start
+      // it IS the root content and there is nothing to pop.
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) {
+        navigator.popUntil((route) => route.isFirst);
+      }
+      messenger.showSnackBar(
         const SnackBar(content: Text('Password set. Welcome!')),
       );
     } on AuthException catch (e) {
