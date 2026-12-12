@@ -24,6 +24,7 @@ import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
@@ -31,6 +32,12 @@ import 'supabase_service.dart';
 
 class NotificationService {
   static const _reminderChannelId = 'tracker_reminders';
+
+  /// Native channel used to open this app's notification settings when the
+  /// OS no longer shows the permission dialog (denied twice, or disabled
+  /// from the system settings).
+  static const _settingsChannel =
+      MethodChannel('com.example.tracker_app_ui_only/notifications');
 
   final FlutterLocalNotificationsPlugin _local;
   final FirebaseMessaging _messaging;
@@ -126,6 +133,85 @@ class NotificationService {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _handlePushOpen(initial);
       });
+    }
+  }
+
+  /// Whether the OS currently allows this app to post notifications.
+  /// Returns true when the platform cannot be queried, so the app never
+  /// nags on unsupported platforms.
+  Future<bool> areNotificationsEnabled() async {
+    final android = _local.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android != null) {
+      try {
+        return await android.areNotificationsEnabled() ?? true;
+      } catch (error) {
+        debugPrint('[Push] could not read notification state: $error');
+        return true;
+      }
+    }
+    final ios = _local.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    if (ios != null) {
+      try {
+        final permissions = await ios.checkPermissions();
+        return permissions?.isEnabled ?? true;
+      } catch (error) {
+        debugPrint('[Push] could not read notification state: $error');
+        return true;
+      }
+    }
+    return true;
+  }
+
+  /// Asks the OS for notification permission again (Android 13+ / iOS).
+  /// Returns whether notifications are enabled afterwards. On Android the
+  /// dialog is only shown while the user has not permanently denied it —
+  /// call [openNotificationSettings] when this returns false.
+  Future<bool> requestPermission() async {
+    var granted = true;
+    final android = _local.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android != null) {
+      try {
+        granted = await android.requestNotificationsPermission() ?? granted;
+      } catch (error) {
+        debugPrint('[Push] Android permission request failed: $error');
+        granted = false;
+      }
+    }
+    final ios = _local.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    if (ios != null) {
+      try {
+        granted = await ios.requestPermissions(
+              alert: true,
+              badge: true,
+              sound: true,
+            ) ??
+            granted;
+      } catch (error) {
+        debugPrint('[Push] iOS permission request failed: $error');
+        granted = false;
+      }
+    }
+    try {
+      final settings = await _messaging.requestPermission();
+      if (settings.authorizationStatus == AuthorizationStatus.denied) {
+        granted = false;
+      }
+    } catch (error) {
+      debugPrint('[Push] FCM permission request failed: $error');
+    }
+    return granted && await areNotificationsEnabled();
+  }
+
+  /// Opens this app's notification settings screen in the OS settings app.
+  Future<void> openNotificationSettings() async {
+    try {
+      await _settingsChannel.invokeMethod<void>('openNotificationSettings');
+    } catch (error) {
+      debugPrint('[Push] could not open notification settings: $error');
     }
   }
 

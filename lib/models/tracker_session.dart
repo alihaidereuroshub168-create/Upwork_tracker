@@ -37,6 +37,12 @@ class TrackerSession {
 
   /// asset_trackers.id (uuid).
   final String trackerId;
+
+  /// tracker_projects.id of the project this session is used for.
+  final String? projectId;
+
+  /// Project name snapshot taken when the session started.
+  final String? projectName;
   final DateTime startTime;
   final DateTime? endTime;
   final DateTime lastConfirmedAt;
@@ -49,6 +55,8 @@ class TrackerSession {
     required this.id,
     required this.employeeId,
     required this.trackerId,
+    this.projectId,
+    this.projectName,
     required this.startTime,
     this.endTime,
     required this.lastConfirmedAt,
@@ -69,6 +77,8 @@ class TrackerSession {
       id: json['id'] as String? ?? '',
       employeeId: json['employee_id'] as String? ?? '',
       trackerId: json['tracker_id'] as String? ?? '',
+      projectId: json['project_id'] as String?,
+      projectName: json['project_name'] as String?,
       startTime: DateTime.tryParse(json['start_time'] as String? ?? '') ??
           DateTime.now(),
       endTime: json['end_time'] == null
@@ -87,6 +97,8 @@ class TrackerSession {
     return <String, dynamic>{
       'employee_id': employeeId,
       'tracker_id': trackerId,
+      'project_id': projectId,
+      'project_name': projectName,
       'start_time': startTime.toIso8601String(),
       'end_time': endTime?.toIso8601String(),
       'last_confirmed_at': lastConfirmedAt.toIso8601String(),
@@ -99,6 +111,8 @@ class TrackerSession {
     String? id,
     String? employeeId,
     String? trackerId,
+    String? projectId,
+    String? projectName,
     DateTime? startTime,
     DateTime? endTime,
     DateTime? lastConfirmedAt,
@@ -109,6 +123,8 @@ class TrackerSession {
       id: id ?? this.id,
       employeeId: employeeId ?? this.employeeId,
       trackerId: trackerId ?? this.trackerId,
+      projectId: projectId ?? this.projectId,
+      projectName: projectName ?? this.projectName,
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
       lastConfirmedAt: lastConfirmedAt ?? this.lastConfirmedAt,
@@ -125,6 +141,8 @@ class TrackerSession {
           id == other.id &&
           employeeId == other.employeeId &&
           trackerId == other.trackerId &&
+          projectId == other.projectId &&
+          projectName == other.projectName &&
           startTime == other.startTime &&
           endTime == other.endTime &&
           lastConfirmedAt == other.lastConfirmedAt &&
@@ -136,6 +154,8 @@ class TrackerSession {
         id,
         employeeId,
         trackerId,
+        projectId,
+        projectName,
         startTime,
         endTime,
         lastConfirmedAt,

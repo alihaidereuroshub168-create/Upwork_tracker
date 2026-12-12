@@ -11,8 +11,12 @@ import '../models/app_notification.dart';
 import '../models/app_user.dart';
 import '../models/audit_log.dart';
 import '../models/tracker.dart';
+import '../models/tracker_employee_status.dart';
+import '../models/tracker_project.dart';
 import '../models/tracker_request.dart';
+import '../models/tracker_reservation.dart';
 import '../models/tracker_session.dart';
+import '../models/tracker_want_request.dart';
 
 /// Simple report object returned by [SupabaseService.getUsageReport].
 class UsageReport {
@@ -43,6 +47,16 @@ class SupabaseService {
 
   // Streams (real-time: the UI updates itself when Supabase changes) ----
 
+  /// Projects the admin maintains. Employees see active projects only
+  /// (RLS also hides inactive ones from them).
+  Stream<List<TrackerProject>> projectsStream() {
+    return _client
+        .from('tracker_projects')
+        .stream(primaryKey: ['id'])
+        .order('name', ascending: true)
+        .map((rows) => rows.map(TrackerProject.fromJson).toList());
+  }
+
   Stream<List<Tracker>> trackersStream() {
     return _client
         .from('asset_trackers')
@@ -62,6 +76,67 @@ class SupabaseService {
         .stream(primaryKey: ['id'])
         .order('tracker_code', ascending: true)
         .map((rows) => rows.map(_employeeTrackerFromStatusRow).toList());
+  }
+
+  /// Employee-safe feed: tracker code, status, task name and reservation
+  /// window only. Never exposes holders, models, serials or locations.
+  Stream<List<TrackerEmployeeStatus>> employeeTrackerFeedStream() {
+    return _client
+        .from('tracker_employee_status')
+        .stream(primaryKey: ['id'])
+        .order('tracker_code', ascending: true)
+        .map((rows) => rows.map(TrackerEmployeeStatus.fromJson).toList());
+  }
+
+  /// Pending requests for the current holder (RLS already limits rows).
+  ///
+  /// Filtered in Dart, not with `.eq(...)`: Realtime validates a
+  /// `postgres_changes` filter as the ANON role before the channel's access
+  /// token is applied, so a filter on `holder_id` fails with "invalid column
+  /// for filter holder_id" and no live updates arrive. RLS still limits the
+  /// rows to this holder.
+  Stream<List<TrackerWantRequest>> holderWantRequestsStream(String holderId) {
+    return _client
+        .from('tracker_want_requests')
+        .stream(primaryKey: ['id'])
+        .order('created_at', ascending: true)
+        .map((rows) => rows
+            .map(TrackerWantRequest.fromJson)
+            .where((request) =>
+                request.holderId == holderId && request.isPending)
+            .toList());
+  }
+
+  /// Requests this employee has sent to a holder (filtered in Dart for the
+  /// same Realtime/ANON filter reason as [holderWantRequestsStream]).
+  Stream<List<TrackerWantRequest>> sentWantRequestsStream(String requesterId) {
+    return _client
+        .from('tracker_want_requests')
+        .stream(primaryKey: ['id'])
+        .order('created_at', ascending: true)
+        .map((rows) => rows
+            .map(TrackerWantRequest.fromJson)
+            .where((request) => request.requesterId == requesterId)
+            .toList());
+  }
+
+  /// Reservations. RLS returns only the signed-in employee's own rows; an
+  /// admin receives every row (used for "Reserved for <name>").
+  Stream<List<TrackerReservation>> reservationsStream() {
+    return _client
+        .from('tracker_reservations')
+        .stream(primaryKey: ['tracker_id'])
+        .map((rows) => rows.map(TrackerReservation.fromJson).toList());
+  }
+
+  /// Every request (admin only — RLS on tracker_requests). Used to show the
+  /// task name of each in-use tracker and the usage report.
+  Stream<List<TrackerRequest>> allRequestsStream() {
+    return _client
+        .from('tracker_requests')
+        .stream(primaryKey: ['id'])
+        .order('requested_at', ascending: false)
+        .map((rows) => rows.map(TrackerRequest.fromJson).toList());
   }
 
   /// All employees, newest updates included.
@@ -86,9 +161,11 @@ class SupabaseService {
     return _client
         .from('tracker_users')
         .stream(primaryKey: ['auth_user_id'])
-        .eq('role', UserRole.admin.value)
         .order('name', ascending: true)
-        .map((rows) => rows.map(AppUser.fromJson).toList());
+        .map((rows) => rows
+            .map(AppUser.fromJson)
+            .where((user) => user.role == UserRole.admin)
+            .toList());
   }
 
   /// Pending requests only, filtered in Dart for the same reason as
@@ -110,9 +187,11 @@ class SupabaseService {
     return _client
         .from('tracker_requests')
         .stream(primaryKey: ['id'])
-        .eq('employee_id', employeeId)
         .order('requested_at', ascending: false)
-        .map((rows) => rows.map(TrackerRequest.fromJson).toList());
+        .map((rows) => rows
+            .map(TrackerRequest.fromJson)
+            .where((request) => request.employeeId == employeeId)
+            .toList());
   }
 
   /// Live sessions across all employees.
@@ -135,9 +214,11 @@ class SupabaseService {
     return _client
         .from('tracker_sessions')
         .stream(primaryKey: ['id'])
-        .eq('employee_id', employeeId)
         .order('start_time', ascending: false)
-        .map((rows) => rows.map(TrackerSession.fromJson).toList());
+        .map((rows) => rows
+            .map(TrackerSession.fromJson)
+            .where((session) => session.employeeId == employeeId)
+            .toList());
   }
 
   /// The employee's current active session, if any (at most one exists).
@@ -148,11 +229,12 @@ class SupabaseService {
     return _client
         .from('tracker_sessions')
         .stream(primaryKey: ['id'])
-        .eq('employee_id', employeeId)
         .map((rows) {
           final active = rows
               .map(TrackerSession.fromJson)
-              .where((session) => session.status == SessionStatus.active);
+              .where((session) =>
+                  session.employeeId == employeeId &&
+                  session.status == SessionStatus.active);
           return active.isEmpty ? null : active.first;
         });
   }
@@ -161,9 +243,11 @@ class SupabaseService {
     return _client
         .from('tracker_notifications')
         .stream(primaryKey: ['id'])
-        .eq('user_id', userId)
         .order('created_at', ascending: false)
-        .map((rows) => rows.map(AppNotification.fromJson).toList());
+        .map((rows) => rows
+            .map(AppNotification.fromJson)
+            .where((notification) => notification.userId == userId)
+            .toList());
   }
 
   /// Latest admin actions, newest first (Admin Dashboard "Recent Activity").
@@ -387,11 +471,27 @@ class SupabaseService {
     required String purpose,
     required DateTime fromDate,
     required DateTime toDate,
+  }) {
+    return requestTrackerById(
+      trackerRowId: tracker.id,
+      purpose: purpose,
+      fromDate: fromDate,
+      toDate: toDate,
+    );
+  }
+
+  /// Same RPC as [requestTracker], addressed by the asset_trackers.id uuid
+  /// (the employee feed only carries the row id).
+  Future<String> requestTrackerById({
+    required String trackerRowId,
+    required String purpose,
+    required DateTime fromDate,
+    required DateTime toDate,
   }) async {
     final result = await _client.rpc(
       'tracker_request_asset',
       params: <String, dynamic>{
-        'p_tracker_id': tracker.id,
+        'p_tracker_id': trackerRowId,
         'p_purpose': purpose,
         'p_from': fromDate.toIso8601String(),
         'p_to': toDate.toIso8601String(),
@@ -401,6 +501,69 @@ class SupabaseService {
       throw StateError('The database did not return a tracker request ID.');
     }
     return result;
+  }
+
+  /// Start a tracker directly for the given project. The database checks
+  /// availability, the one-tracker-per-employee rule, the 5-minute cooldown
+  /// and the project, then creates the session atomically.
+  Future<String> startSession({
+    required String trackerRowId,
+    required String projectId,
+  }) async {
+    final result = await _client.rpc(
+      'tracker_start_session',
+      params: <String, dynamic>{
+        'p_tracker_id': trackerRowId,
+        'p_project_id': projectId,
+      },
+    );
+    if (result is! String || result.isEmpty) {
+      throw StateError('The database did not return a session ID.');
+    }
+    return result;
+  }
+
+  /// Stop the employee's own session and free the tracker. The database
+  /// starts the 5-minute cooldown for this employee + tracker.
+  Future<void> stopSession(String sessionId) async {
+    await _client.rpc(
+      'tracker_stop_session',
+      params: <String, dynamic>{'p_session_id': sessionId},
+    );
+  }
+
+  /// Ask the employee currently using a tracker to release it, with a
+  /// priority the holder sees on their Running screen.
+  Future<String> requestTrackerRelease({
+    required String trackerRowId,
+    String priority = 'Medium',
+  }) async {
+    final result = await _client.rpc(
+      'tracker_request_holder',
+      params: <String, dynamic>{
+        'p_tracker_id': trackerRowId,
+        'p_priority': priority,
+      },
+    );
+    if (result is! String || result.isEmpty) {
+      throw StateError('The database did not return a request ID.');
+    }
+    return result;
+  }
+
+  /// Holder response to a release request. Accepting releases the tracker
+  /// and reserves it for the requester for five minutes.
+  Future<void> decideWantRequest({
+    required String requestId,
+    required bool accept,
+  }) async {
+    await _client.rpc(
+      'tracker_decide_want_request',
+      params: <String, dynamic>{
+        'p_request_id': requestId,
+        'p_accept': accept,
+      },
+    );
   }
 
   /// The database RPC atomically validates and approves the request,
@@ -471,6 +634,28 @@ class SupabaseService {
   }
 
   /// Mark one notification as read (the owner only — enforced by RLS).
+  // Admin project list -----------------------------------------------------
+
+  /// Add a project (admin only). Duplicate names are rejected by the RPC.
+  Future<void> addProject(String name) async {
+    await _client.rpc(
+      'tracker_add_project',
+      params: <String, dynamic>{'p_name': name.trim()},
+    );
+  }
+
+  /// Enable or disable a project without deleting it (history keeps the
+  /// project name snapshot on the session).
+  Future<void> setProjectActive(String projectId, bool active) async {
+    await _client.rpc(
+      'tracker_set_project_active',
+      params: <String, dynamic>{
+        'p_project_id': projectId,
+        'p_active': active,
+      },
+    );
+  }
+
   Future<void> markNotificationRead(String notificationId) async {
     await _client
         .from('tracker_notifications')

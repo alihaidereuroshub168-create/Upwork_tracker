@@ -1,15 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app_routes.dart';
+import '../../models/tracker_employee_status.dart';
+import '../../models/tracker_want_request.dart';
 import '../../providers/providers.dart';
 import '../../theme/app_theme.dart';
-import '../../utils/format.dart';
 import '../../widgets/ui_kit.dart';
 
-// Wired to Supabase: submits a real tracker request. The route argument
-// is the asset_trackers.id uuid of the tracker (passed from Available
-// Trackers). Dates default to today / today + 3 days.
+/// Employee "Request" tab.
+///
+/// Requesting a tracker now lives on the Trackers tab, so this screen shows
+/// only trackers that are currently in use. When someone asks the signed-in
+/// employee for the tracker they are using, the holder accepts or rejects the
+/// request here.
 class RequestTrackerScreen extends ConsumerStatefulWidget {
   const RequestTrackerScreen({super.key});
   @override
@@ -18,106 +21,75 @@ class RequestTrackerScreen extends ConsumerStatefulWidget {
 }
 
 class _RequestTrackerScreenState extends ConsumerState<RequestTrackerScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _purpose = TextEditingController();
-  late final TextEditingController _from;
-  late final TextEditingController _to;
+  String? _busyRequestId;
 
-  /// asset_trackers.id uuid of the selected tracker.
-  String _trackerId = '';
-  bool _submitting = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final today = DateTime.now();
-    _from = TextEditingController(text: formatDay(today));
-    _to = TextEditingController(
-        text: formatDay(today.add(const Duration(days: 3))));
-  }
-
-  @override
-  void dispose() {
-    _purpose.dispose();
-    _from.dispose();
-    _to.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickDate(TextEditingController c) async {
-    final initial = parseDay(c.text) ?? DateTime.now();
-    final d = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2026, 1, 1),
-      lastDate: DateTime(2027, 12, 31),
-    );
-    if (d != null) setState(() => c.text = formatDay(d));
-  }
-
-  Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _decide(TrackerWantRequest request, bool accept) async {
     final me = ref.read(currentAppUserProvider).value;
-    final available = ref.read(availableTrackersProvider).value;
-    if (me == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please sign in again.')),
-      );
-      return;
-    }
-    if (available == null || available.isEmpty) return;
-    final tracker = available.firstWhere(
-      (t) => t.id == _trackerId,
-      orElse: () => available.first,
-    );
-    final from = parseDay(_from.text);
-    final to = parseDay(_to.text);
-    if (from == null || to == null || to.isBefore(from)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please pick a valid date range.')),
-      );
-      return;
-    }
-    setState(() => _submitting = true);
+    final session =
+        me == null ? null : ref.read(myActiveSessionProvider(me.id)).value;
+    setState(() => _busyRequestId = request.id);
     try {
-      await ref.read(supabaseServiceProvider).requestTracker(
-            tracker: tracker,
-            purpose: _purpose.text.trim(),
-            fromDate: from,
-            toDate: to,
+      await ref.read(supabaseServiceProvider).decideWantRequest(
+            requestId: request.id,
+            accept: accept,
           );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content:
-              Text('Request for ${tracker.trackerId} submitted for approval')));
-      Navigator.pop(context);
-    } catch (e) {
+      if (accept && session != null) {
+        ref.read(notificationServiceProvider).cancelReminder(session.id);
+      }
+      if (me != null) {
+        ref.invalidate(holderWantRequestsProvider(me.id));
+        ref.invalidate(myActiveSessionProvider(me.id));
+        ref.invalidate(mySessionsProvider(me.id));
+      }
+      ref.invalidate(employeeTrackerFeedProvider);
+      ref.invalidate(employeeTrackersProvider);
+      ref.invalidate(availableTrackersProvider);
+      ref.invalidate(trackersProvider);
+      ref.invalidate(activeSessionsProvider);
+      if (accept) ref.invalidate(reservationsProvider);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_readableError(e))),
+        SnackBar(
+          content: Text(
+            accept
+                ? 'Accepted — ${request.trackerCode} is reserved for '
+                    '${request.requesterName} for 5 minutes.'
+                : 'Rejected — you keep using ${request.trackerCode}.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_readableError(error))),
       );
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) setState(() => _busyRequestId = null);
     }
   }
 
-  /// Strip the exception class name so the user sees the message only.
-  String _readableError(Object e) {
-    final text = e.toString();
+  String _readableError(Object error) {
+    final text = error.toString();
     final colon = text.indexOf(': ');
     return colon >= 0 ? text.substring(colon + 2) : text;
   }
 
   @override
   Widget build(BuildContext context) {
-    final arg = ModalRoute.of(context)?.settings.arguments as String?;
-    if (arg != null && _trackerId != arg) _trackerId = arg;
-    final availableAsync = ref.watch(availableTrackersProvider);
+    final me = ref.watch(currentAppUserProvider).value;
+    final feedAsync = ref.watch(employeeTrackerFeedProvider);
+    final holderRequests = me == null
+        ? const <TrackerWantRequest>[]
+        : ref.watch(holderWantRequestsProvider(me.id)).value ??
+            const <TrackerWantRequest>[];
+    final activeSession = me == null
+        ? null
+        : ref.watch(myActiveSessionProvider(me.id)).value;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Request Tracker')),
+      appBar: AppBar(title: const Text('Requests')),
       bottomNavigationBar: const EmployeeBottomNav(currentIndex: 2),
-      body: availableAsync.when(
+      body: feedAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(
           child: Padding(
@@ -128,112 +100,215 @@ class _RequestTrackerScreenState extends ConsumerState<RequestTrackerScreen> {
             ),
           ),
         ),
-        data: (available) {
-          if (available.isEmpty) {
+        data: (feed) {
+          final inUse = feed.where((t) => t.isInUse).toList();
+          if (inUse.isEmpty) {
             return const EmptyState(
               icon: Icons.gps_off,
-              title: 'No trackers available',
-              body: 'All trackers are in use right now. Try again shortly.',
+              title: 'No trackers in use',
+              body:
+                  'When a tracker is in use and someone asks for it, the request appears here.',
             );
           }
-          if (!available.any((t) => t.id == _trackerId)) {
-            _trackerId = available.first.id;
-          }
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(left: 2, bottom: 18),
-                    child: Text(
-                      'Your request goes to the admin for approval. You will be notified once it is approved.',
-                      style: AppText.small,
-                    ),
-                  ),
-                  AppField(
-                    label: 'Select tracker',
-                    child: DropdownButtonFormField<String>(
-                      initialValue: _trackerId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.gps_fixed),
-                      ),
-                      items: available
-                          .map((t) => DropdownMenuItem(
-                              value: t.id, child: Text(t.trackerId)))
-                          .toList(),
-                      onChanged: (v) => setState(() => _trackerId = v!),
-                      validator: (v) =>
-                          (v == null || v.isEmpty) ? 'Select a tracker' : null,
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppField(
-                          label: 'From date',
-                          child: TextFormField(
-                            controller: _from,
-                            readOnly: true,
-                            decoration: const InputDecoration(
-                              prefixIcon: Icon(Icons.calendar_today_outlined),
-                            ),
-                            onTap: () => _pickDate(_from),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: AppField(
-                          label: 'To date',
-                          child: TextFormField(
-                            controller: _to,
-                            readOnly: true,
-                            decoration: const InputDecoration(
-                              prefixIcon: Icon(Icons.calendar_today_outlined),
-                            ),
-                            onTap: () => _pickDate(_to),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  AppField(
-                    label: 'Purpose of use',
-                    child: TextFormField(
-                      controller: _purpose,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        hintText: 'e.g. Delivery route verification',
-                        alignLabelWithHint: true,
-                      ),
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Purpose is required'
-                          : null,
-                    ),
-                  ),
-                  PillButton(
-                    label: _submitting ? 'Submitting…' : 'Submit request',
-                    icon: Icons.send,
-                    busy: _submitting,
-                    onPressed: _submit,
-                  ),
-                  const SizedBox(height: 12),
-                  PillButton(
-                    label: 'Browse available trackers',
-                    variant: PillButtonVariant.outline,
-                    onPressed: () => Navigator.pushNamed(
-                        context, AppRoutes.availableTrackers),
-                  ),
-                ],
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(left: 2, bottom: 14),
+                child: Text(
+                  'Trackers currently in use. If someone asks for the tracker '
+                  'you are using, accept or reject their request here.',
+                  style: AppText.small,
+                ),
               ),
-            ),
+              for (final tracker in inUse)
+                _trackerCard(
+                  tracker,
+                  mine: activeSession?.trackerId == tracker.id,
+                  requests: holderRequests
+                      .where((r) => r.trackerId == tracker.id && r.isPending)
+                      .toList(),
+                ),
+            ],
           );
         },
       ),
     );
   }
+
+  Widget _trackerCard(
+    TrackerEmployeeStatus tracker, {
+    required bool mine,
+    required List<TrackerWantRequest> requests,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: mine ? _orange : AppColors.line,
+          width: mine ? 1.6 : 1,
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconBadge(
+                icon: Icons.gps_fixed,
+                size: 40,
+                radius: 20,
+                background: mine ? AppColors.amberBg : AppColors.tealSoft,
+                color: mine ? _orange : AppColors.teal,
+                iconSize: 19,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tracker.trackerCode,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      mine ? 'In use by you' : 'In use',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (mine)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.amberBg,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: const Text(
+                    'Your tracker',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: _orange,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (tracker.taskName != null && tracker.taskName!.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              tracker.taskName!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.muted,
+              ),
+            ),
+          ],
+          if (mine && requests.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            const Divider(height: 1),
+            const SizedBox(height: 10),
+            for (var i = 0; i < requests.length; i++) ...[
+              if (i > 0) const SizedBox(height: 8),
+              _requestTile(requests[i]),
+            ],
+          ] else if (mine) ...[
+            const SizedBox(height: 8),
+            const Text('No pending requests for your tracker.',
+                style: AppText.small),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _requestTile(TrackerWantRequest request) {
+    final busy = _busyRequestId == request.id;
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.amberBg.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.line),
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${request.requesterName} wants to use ${request.trackerCode}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 3),
+          const Text(
+            'Accept to release it for 5 minutes. Reject to keep using it.',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.small,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: PillButton(
+                  label: 'Accept',
+                  small: true,
+                  busy: busy,
+                  onPressed: busy ? null : () => _decide(request, true),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SizedBox(
+                  height: 40,
+                  child: OutlinedButton(
+                    onPressed: busy ? null : () => _decide(request, false),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.redFg,
+                      minimumSize: const Size.fromHeight(40),
+                      side: const BorderSide(
+                        color: AppColors.redFg,
+                        width: 1.4,
+                      ),
+                      padding: EdgeInsets.zero,
+                    ),
+                    child: const Text(
+                      'Reject',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
+
+const _orange = Color(0xFFD97706);

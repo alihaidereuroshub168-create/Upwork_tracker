@@ -95,14 +95,14 @@ class NotificationsScreen extends ConsumerWidget {
                       const SizedBox(height: 14),
                       PillButton(
                         label: isAdmin
-                            ? 'Go to pending requests'
+                            ? 'Open trackers'
                             : 'Browse available trackers',
-                        icon: isAdmin ? Icons.inbox : Icons.gps_fixed,
+                        icon: Icons.gps_fixed,
                         variant: PillButtonVariant.tonal,
                         onPressed: () => Navigator.pushNamed(
                           context,
                           isAdmin
-                              ? AppRoutes.pendingRequests
+                              ? AppRoutes.trackerManagement
                               : AppRoutes.availableTrackers,
                         ),
                       ),

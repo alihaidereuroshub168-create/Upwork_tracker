@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,8 +11,6 @@ import '../../models/tracker_session.dart';
 import '../../providers/providers.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
-import '../../widgets/section_title.dart';
-import '../../widgets/tracker_card.dart';
 import '../../widgets/ui_kit.dart';
 
 class EmployeeDashboardScreen extends ConsumerStatefulWidget {
@@ -29,7 +28,7 @@ class _EmployeeDashboardScreenState
   @override
   void initState() {
     super.initState();
-    // Keeps the elapsed timer on the active-session hero live.
+    // Keeps the elapsed timer and its ring on Home live.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -71,48 +70,9 @@ class _DashboardBody extends ConsumerWidget {
 
   const _DashboardBody({required this.user, required this.tick});
 
-  Widget _quickAction(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required String route,
-  }) {
-    return Material(
-      color: AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: AppColors.line),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => Navigator.pushNamed(context, route),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-          child: Column(
-            children: [
-              IconBadge(icon: icon, size: 44, radius: 22),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.ink,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final activeSession = ref.watch(myActiveSessionProvider(user.id));
-    final history = ref.watch(mySessionsProvider(user.id));
-    final available = ref.watch(availableTrackersProvider);
     final notifications = ref.watch(myNotificationsProvider(user.id)).value ??
         const <AppNotification>[];
     final unread = notifications.where((n) => !n.isRead).length;
@@ -121,219 +81,124 @@ class _DashboardBody extends ConsumerWidget {
         .watch(employeeTrackerByIdProvider(session?.trackerId ?? ''))
         .value;
 
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GradientHeader(
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 8, 22),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        AppAvatar(
-                          name: user.name,
-                          size: 42,
-                          background: Colors.white.withValues(alpha: 0.2),
-                          color: Colors.white,
-                        ),
-                        const Spacer(),
-                        Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            IconButton(
-                              tooltip: 'Notifications',
-                              icon: const Icon(Icons.notifications_none,
-                                  color: Colors.white),
-                              onPressed: () => Navigator.pushNamed(
-                                  context, AppRoutes.notifications),
-                            ),
-                            if (unread > 0)
-                              Positioned(
-                                right: 10,
-                                top: 8,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 4, vertical: 1),
-                                  constraints:
-                                      const BoxConstraints(minWidth: 16),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.red,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    '$unread',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+    return Column(
+      children: [
+        GradientHeader(
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 8, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      AppAvatar(
+                        name: user.name,
+                        size: 42,
+                        background: Colors.white.withValues(alpha: 0.2),
+                        color: Colors.white,
+                      ),
+                      const Spacer(),
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          IconButton(
+                            tooltip: 'Notifications',
+                            icon: const Icon(Icons.notifications_none,
+                                color: Colors.white),
+                            onPressed: () => Navigator.pushNamed(
+                                context, AppRoutes.notifications),
+                          ),
+                          if (unread > 0)
+                            Positioned(
+                              right: 10,
+                              top: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 4, vertical: 1),
+                                constraints:
+                                    const BoxConstraints(minWidth: 16),
+                                decoration: BoxDecoration(
+                                  color: AppColors.red,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '$unread',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Hello, ${user.name}',
-                      style: const TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                            ),
+                        ],
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Hello, ${user.name}',
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      user.department.isEmpty
-                          ? user.email
-                          : '${user.department} · Employee',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: Colors.white.withValues(alpha: 0.88),
-                      ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    user.department.isEmpty
+                        ? user.email
+                        : '${user.department} · Employee',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: Colors.white.withValues(alpha: 0.88),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight:
+                      (constraints.maxHeight - 42).clamp(0.0, double.infinity),
+                ),
+                child: Center(
+                  child: activeSession.when(
+                    loading: () => const CircularProgressIndicator(),
+                    error: (error, _) => AppCard(
+                      child: Text('Could not load your session.\n$error',
+                          style: AppText.small),
+                    ),
+                    data: (current) => _SessionHero(
+                      session: current,
+                      trackerCode: tracker?.trackerId,
+                      now: tick,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                activeSession.when(
-                  loading: () => const AppCard(
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                  error: (error, _) => AppCard(
-                    child: Text('Could not load your session.\n$error',
-                        style: AppText.small),
-                  ),
-                  data: (current) => _SessionHero(
-                    session: current,
-                    trackerCode: tracker?.trackerId,
-                    now: tick,
-                  ),
-                ),
-                const SectionTitle(title: 'Quick actions'),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _quickAction(
-                        context,
-                        icon: Icons.gps_fixed,
-                        label: 'Available',
-                        route: AppRoutes.availableTrackers,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _quickAction(
-                        context,
-                        icon: Icons.send,
-                        label: 'Request',
-                        route: AppRoutes.requestTracker,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _quickAction(
-                        context,
-                        icon: Icons.history,
-                        label: 'History',
-                        route: AppRoutes.myUsageHistory,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _quickAction(
-                        context,
-                        icon: Icons.person_outline,
-                        label: 'Profile',
-                        route: AppRoutes.myProfile,
-                      ),
-                    ),
-                  ],
-                ),
-                SectionTitle(
-                  title: 'Available trackers',
-                  onSeeAll: () =>
-                      Navigator.pushNamed(context, AppRoutes.availableTrackers),
-                ),
-                available.when(
-                  loading: () => const Center(child: CircularProgressIndicator()),
-                  error: (error, _) => AppCard(
-                    child: Text('Could not load trackers.\n$error',
-                        style: AppText.small),
-                  ),
-                  data: (trackers) {
-                    final free =
-                        trackers.where((t) => t.isAvailable).take(3).toList();
-                    if (free.isEmpty) {
-                      return const AppCard(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 18),
-                        child: Text('No trackers are available right now.',
-                            style: AppText.small),
-                      );
-                    }
-                    return Column(
-                      children: [
-                        for (final t in free)
-                          TrackerCard(
-                            tracker: t,
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              AppRoutes.requestTracker,
-                              arguments: t.id,
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-                SectionTitle(
-                  title: 'Recent usage',
-                  onSeeAll: () =>
-                      Navigator.pushNamed(context, AppRoutes.myUsageHistory),
-                ),
-                history.when(
-                  loading: () => const Center(child: CircularProgressIndicator()),
-                  error: (error, _) => AppCard(
-                    child: Text('Could not load activity.\n$error',
-                        style: AppText.small),
-                  ),
-                  data: (sessions) => sessions.isEmpty
-                      ? const AppCard(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 18),
-                          child:
-                              Text('No usage history yet.', style: AppText.small),
-                        )
-                      : Column(
-                          children: [
-                            for (final s in sessions.take(2))
-                              _HistoryRow(session: s),
-                          ],
-                        ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
+/// Central circular timer on the employee Home screen.
+///
+/// No active session: an idle ring around a short message.
+/// Active session: the elapsed timer sits in the middle and a teal arc
+/// sweeps clockwise around it, completing one revolution per minute.
 class _SessionHero extends StatelessWidget {
   final TrackerSession? session;
   final String? trackerCode;
@@ -348,157 +213,190 @@ class _SessionHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = session;
-    return Container(
-      padding: const EdgeInsets.all(19),
-      decoration: BoxDecoration(
-        gradient: AppColors.heroGradient,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: current == null
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'No active session',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+    final running = current != null;
+    final elapsed =
+        running ? now.difference(current.startTime) : Duration.zero;
+    // One clockwise revolution every 60 seconds, so the ring visibly runs
+    // while the elapsed time in the centre keeps counting the whole session.
+    final progress =
+        running ? (elapsed.inMilliseconds % 60000) / 60000.0 : 0.0;
+    final code = trackerCode;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 246,
+          height: 246,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _TimerRingPainter(
+                    progress: progress,
+                    trackColor: AppColors.line,
+                    progressColor: AppColors.teal,
+                    strokeWidth: 9,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Request a tracker to start your next trip.',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: Colors.white.withValues(alpha: 0.9),
-                  ),
-                ),
-                const SizedBox(height: 15),
-                PillButton(
-                  label: 'Request a tracker',
-                  icon: Icons.send,
-                  onPressed: () =>
-                      Navigator.pushNamed(context, AppRoutes.requestTracker),
-                ),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            trackerCode == null || trackerCode!.isEmpty
-                                ? 'Active tracker'
-                                : trackerCode!,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Active session',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: Colors.white.withValues(alpha: 0.9),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.timeline, size: 13, color: Colors.white),
-                          SizedBox(width: 4),
-                          Text(
-                            'Live',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
-                      ),
+              ),
+              Container(
+                width: 196,
+                height: 196,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.surface,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 16,
+                      offset: const Offset(0, 5),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                Text(
-                  formatElapsed(now.difference(current.startTime)),
-                  style: const TextStyle(
-                    fontSize: 36,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: running
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 160,
+                                child: Text(
+                                  code == null || code.isEmpty
+                                      ? 'Active tracker'
+                                      : code,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                formatElapsed(elapsed),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 27,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.ink,
+                                  fontFeatures: [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              const Text('elapsed', style: AppText.small),
+                            ],
+                          )
+                        : const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.timer_outlined,
+                                size: 36,
+                                color: AppColors.teal,
+                              ),
+                              SizedBox(height: 10),
+                              Text(
+                                'No active session',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.ink,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Start a tracker to begin your timer.',
+                                textAlign: TextAlign.center,
+                                style: AppText.small,
+                              ),
+                            ],
+                          ),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'Started ${formatDayTime(current.startTime)}',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: Colors.white.withValues(alpha: 0.9),
-                  ),
-                ),
-                const SizedBox(height: 15),
-                PillButton(
-                  label: 'View active session',
-                  onPressed: () => Navigator.pushNamed(
-                      context, AppRoutes.activeTrackerSession),
-                ),
-              ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        if (running) ...[
+          Text(
+            'Started ${formatDayTime(current.startTime)}',
+            style: AppText.small,
+          ),
+          const SizedBox(height: 12),
+        ],
+        SizedBox(
+          width: 240,
+          child: PillButton(
+            label: running ? 'View active session' : 'Start a tracker',
+            icon: running ? Icons.timeline : Icons.play_arrow,
+            onPressed: () => Navigator.pushNamed(
+              context,
+              running
+                  ? AppRoutes.activeTrackerSession
+                  : AppRoutes.availableTrackers,
             ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _HistoryRow extends ConsumerWidget {
-  final TrackerSession session;
+class _TimerRingPainter extends CustomPainter {
+  final double progress;
+  final Color trackColor;
+  final Color progressColor;
+  final double strokeWidth;
 
-  const _HistoryRow({required this.session});
+  const _TimerRingPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.progressColor,
+    required this.strokeWidth,
+  });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tracker = ref
-        .watch(employeeTrackerByIdProvider(session.trackerId))
-        .value;
-    final code = tracker?.trackerId;
-    return RowCard(
-      leading: const IconBadge(icon: Icons.history),
-      title: code == null || code.isEmpty ? 'Session' : code,
-      lines: [formatDayTime(session.startTime)],
-      trailing: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(
-            formatDurationShort(session.duration),
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 4),
-          StatusChip(status: session.status.label),
-        ],
-      ),
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = (size.shortestSide - strokeWidth) / 2;
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..color = trackColor;
+    canvas.drawCircle(center, radius, track);
+
+    if (progress <= 0) return;
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..color = progressColor;
+    // -pi/2 is 12 o'clock; a positive sweep draws clockwise.
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      2 * math.pi * progress.clamp(0.0, 1.0),
+      false,
+      arc,
     );
   }
+
+  @override
+  bool shouldRepaint(covariant _TimerRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.progressColor != progressColor ||
+      oldDelegate.strokeWidth != strokeWidth;
 }

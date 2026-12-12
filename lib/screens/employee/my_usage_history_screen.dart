@@ -17,7 +17,7 @@ class MyUsageHistoryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(title: const Text('My Usage History')),
-      bottomNavigationBar: const EmployeeBottomNav(currentIndex: 3),
+      bottomNavigationBar: const EmployeeBottomNav(currentIndex: 2),
       body: ref.watch(currentAppUserProvider).when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) =>
@@ -76,11 +76,11 @@ class MyUsageHistoryScreen extends ConsumerWidget {
                           if (sessions.isNotEmpty)
                             const SizedBox(height: 8),
                           PillButton(
-                            label: 'Request another tracker',
-                            icon: Icons.send,
+                            label: 'Back to Trackers',
+                            icon: Icons.gps_fixed,
                             variant: PillButtonVariant.tonal,
                             onPressed: () => Navigator.pushNamed(
-                                context, AppRoutes.requestTracker),
+                                context, AppRoutes.availableTrackers),
                           ),
                         ],
                       );
@@ -111,6 +111,8 @@ class _HistoryCard extends ConsumerWidget {
       ),
       title: tracker?.trackerId ?? 'Tracker',
       lines: [
+        if (session.projectName != null && session.projectName!.isNotEmpty)
+          'Project: ${session.projectName}',
         formatDayTime(session.startTime),
         session.status.label,
       ],

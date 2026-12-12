@@ -5,7 +5,6 @@ import '../../app_routes.dart';
 import '../../models/app_notification.dart';
 import '../../models/app_user.dart';
 import '../../models/tracker.dart';
-import '../../models/tracker_request.dart';
 import '../../models/tracker_session.dart';
 import '../../providers/providers.dart';
 import '../../theme/app_theme.dart';
@@ -16,8 +15,8 @@ import '../../widgets/stat_card.dart';
 import '../../widgets/ui_kit.dart';
 
 // Dashboard layout follows the approved design: teal gradient header with
-// menu/bell/settings, four summary tiles, quick actions, then previews of
-// pending requests and live sessions. All values are live Supabase data.
+// menu/bell/settings, four summary tiles, quick actions, then a preview of
+// live sessions. All values are live Supabase data.
 class AdminDashboardScreen extends ConsumerWidget {
   const AdminDashboardScreen({super.key});
 
@@ -62,8 +61,6 @@ class AdminDashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final trackersAsync = ref.watch(trackersProvider);
     final employees = ref.watch(allEmployeesProvider).value ?? const <AppUser>[];
-    final pending = ref.watch(pendingRequestsProvider).value ??
-        const <TrackerRequest>[];
     final sessions =
         ref.watch(activeSessionsProvider).value ?? const <TrackerSession>[];
     final admin = ref.watch(currentAppUserProvider).value;
@@ -180,7 +177,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  '$inUse trackers in use · $available available · ${pending.length} requests waiting',
+                                  '$inUse trackers in use · $available available',
                                   style: TextStyle(
                                     fontSize: 13.5,
                                     color:
@@ -248,9 +245,9 @@ class AdminDashboardScreen extends ConsumerWidget {
                               const SizedBox(width: 12),
                               Expanded(
                                 child: StatCard(
-                                  label: 'Pending Requests',
-                                  value: '${pending.length}',
-                                  icon: Icons.inbox_outlined,
+                                  label: 'In Use Trackers',
+                                  value: '$inUse',
+                                  icon: Icons.timeline,
                                   color: AppColors.teal,
                                 ),
                               ),
@@ -297,34 +294,6 @@ class AdminDashboardScreen extends ConsumerWidget {
                             ),
                           ],
                         ),
-                        SectionTitle(
-                          title: 'Pending requests',
-                          onSeeAll: () =>
-                              Navigator.pushNamed(context, AppRoutes.pendingRequests),
-                        ),
-                        if (pending.isEmpty)
-                          const AppCard(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 18),
-                            child: Text(
-                              'No pending requests right now.',
-                              style: AppText.small,
-                            ),
-                          )
-                        else
-                          for (final request in pending.take(2))
-                            RowCard(
-                              leading: AppAvatar(
-                                name: request.employeeName,
-                              ),
-                              title: request.employeeName,
-                              lines: [
-                                '${request.trackerName.isNotEmpty ? request.trackerName : 'Tracker'} · ${formatDayTime(request.requestedAt)}',
-                              ],
-                              trailing: const StatusChip(status: 'Pending'),
-                              onTap: () => Navigator.pushNamed(
-                                  context, AppRoutes.pendingRequests),
-                            ),
                         SectionTitle(
                           title: 'Active sessions',
                           onSeeAll: () => Navigator.pushNamed(

@@ -28,7 +28,7 @@ import 'models/app_user.dart';
 import 'models/tracker_session.dart';
 import 'providers/providers.dart';
 import 'screens/admin/admin_dashboard_screen.dart';
-import 'screens/employee/employee_dashboard_screen.dart';
+import 'screens/employee/available_trackers_screen.dart';
 import 'screens/role_selection_screen.dart';
 import 'screens/auth/set_password_screen.dart';
 import 'theme/app_theme.dart';
@@ -140,7 +140,8 @@ class _RootDecider extends ConsumerWidget {
                   data: (AppUser? appUser) {
                     if (appUser == null) return const RoleSelectionScreen();
                     if (appUser.isAdmin) return const AdminDashboardScreen();
-                    return const EmployeeDashboardScreen();
+                    // Employees have two tracker screens; Screen 1 is root.
+                    return const AvailableTrackersScreen();
                   },
                 );
               },
@@ -321,12 +322,23 @@ class _ReminderWiringState extends ConsumerState<_ReminderWiring> {
   String? _scheduledSessionId;
   int? _scheduledInterval;
 
+  /// Last signed-in account these providers were built for. Their streams are
+  /// not autoDispose, so after a sign-out/sign-in on one device they would
+  /// keep the previous account's rows (and never refetch). Reset them when
+  /// the account changes so the new user sees their own reservations.
+  String? _lastUserId;
+
   /// True while a Set Password route is already on the navigator, so the
   /// same link arriving through several channels only opens one screen.
   bool _setPasswordRouteOpen = false;
 
   /// Same guard for screens opened by tapping a push notification.
   bool _pushRouteOpen = false;
+
+  /// Guards the "notifications are off" dialog so it opens at most once
+  /// per app run and never stacks on itself.
+  bool _notificationPromptShown = false;
+  bool _notificationPromptOpen = false;
 
   /// Opens [route] from a notification tap, ignoring duplicate taps that
   /// arrive from several channels (FCM initial message + opened stream).
@@ -366,6 +378,11 @@ class _ReminderWiringState extends ConsumerState<_ReminderWiring> {
   @override
   void initState() {
     super.initState();
+    // The profile stream may already hold a user by the first frame; the
+    // listener in build covers the slower case.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _maybePromptForNotifications(),
+    );
     // Invite / password-reset deep links: supabase_flutter exchanges the
     // link's tokens for a session and fires signedIn (invite) or
     // passwordRecovery (reset). The invite type is detected from the
@@ -488,11 +505,17 @@ class _ReminderWiringState extends ConsumerState<_ReminderWiring> {
     // Save the FCM token whenever a user signs in (or the app starts
     // with a restored session). NotificationService ignores repeats for
     // the same user.
-    ref.listen(currentAppUserProvider, (_, AsyncValue<AppUser?> next) {
+    ref.listen(currentAppUserProvider, (previous, AsyncValue<AppUser?> next) {
+      final userId = next.value?.id;
+      if (_lastUserId != userId) {
+        _lastUserId = userId;
+        _resetAccountScopedProviders();
+      }
       next.whenData((appUser) {
         final notifications = ref.read(notificationServiceProvider);
         if (appUser != null) {
           notifications.saveFcmToken(appUser.id);
+          _maybePromptForNotifications();
         } else {
           // Signed out: stop this device receiving the previous user's
           // notifications.
@@ -501,6 +524,66 @@ class _ReminderWiringState extends ConsumerState<_ReminderWiring> {
       });
     });
     return widget.child;
+  }
+
+  /// If the OS has notifications switched off for this app, show one dialog
+  /// offering to enable them. When Android no longer displays the permission
+  /// dialog (denied twice) the Enable button opens the system settings page.
+  Future<void> _maybePromptForNotifications() async {
+    if (_notificationPromptShown || _notificationPromptOpen) return;
+    if (!mounted) return;
+    if (ref.read(currentAppUserProvider).value == null) return;
+    final notifications = ref.read(notificationServiceProvider);
+    if (await notifications.areNotificationsEnabled()) return;
+    if (!mounted || _notificationPromptShown || _notificationPromptOpen) {
+      return;
+    }
+    _notificationPromptOpen = true;
+    final enable = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(
+          Icons.notifications_off_outlined,
+          color: Color(0xFFD97706),
+          size: 30,
+        ),
+        title: const Text('Notifications are off'),
+        content: const Text(
+          'Turn on notifications so you do not miss tracker requests, '
+          'releases and usage reminders.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Not now'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Enable'),
+          ),
+        ],
+      ),
+    );
+    _notificationPromptOpen = false;
+    _notificationPromptShown = true;
+    if (enable != true) return;
+    final granted = await notifications.requestPermission();
+    if (!granted) {
+      // The OS will not show its own dialog again; send the user to the
+      // app's notification settings so they can turn it on manually.
+      await notifications.openNotificationSettings();
+    }
+  }
+
+  /// Drops live data that belongs to the previous account.
+  void _resetAccountScopedProviders() {
+    ref.invalidate(reservationsProvider);
+    ref.invalidate(myRequestsProvider);
+    ref.invalidate(holderWantRequestsProvider);
+    ref.invalidate(sentWantRequestsProvider);
+    ref.invalidate(mySessionsProvider);
+    ref.invalidate(myActiveSessionProvider);
+    ref.invalidate(myNotificationsProvider);
   }
 
   void _syncReminder(TrackerSession? session, {int? intervalMinutes}) {

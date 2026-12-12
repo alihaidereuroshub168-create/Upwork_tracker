@@ -48,7 +48,11 @@ class _EmployeeLoginScreenState extends ConsumerState<EmployeeLoginScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('Welcome back, ${user.name}!')));
-      Navigator.pushReplacementNamed(context, AppRoutes.employeeDashboard);
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.availableTrackers,
+        (_) => false,
+      );
     } on AuthException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)

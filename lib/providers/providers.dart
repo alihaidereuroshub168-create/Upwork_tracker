@@ -11,8 +11,12 @@ import '../models/app_notification.dart';
 import '../models/app_user.dart';
 import '../models/audit_log.dart';
 import '../models/tracker.dart';
+import '../models/tracker_employee_status.dart';
+import '../models/tracker_project.dart';
 import '../models/tracker_request.dart';
+import '../models/tracker_reservation.dart';
 import '../models/tracker_session.dart';
+import '../models/tracker_want_request.dart';
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
 import '../services/supabase_service.dart';
@@ -39,6 +43,11 @@ final currentAppUserProvider = StreamProvider<AppUser?>((ref) {
 });
 
 // Trackers ------------------------------------------------------------------
+/// Projects used by the start dialog (active projects for employees).
+final projectsProvider = StreamProvider<List<TrackerProject>>((ref) {
+  return ref.watch(supabaseServiceProvider).projectsStream();
+});
+
 final trackersProvider = StreamProvider<List<Tracker>>((ref) {
   return ref.watch(supabaseServiceProvider).trackersStream();
 });
@@ -49,6 +58,41 @@ final availableTrackersProvider = StreamProvider<List<Tracker>>((ref) {
 
 final employeeTrackersProvider = StreamProvider<List<Tracker>>((ref) {
   return ref.watch(supabaseServiceProvider).employeeTrackersStream();
+});
+
+/// Employee-safe feed used by the redesigned Trackers screen
+/// (code + status + task name + reservation window only).
+final employeeTrackerFeedProvider =
+    StreamProvider<List<TrackerEmployeeStatus>>((ref) {
+  return ref.watch(supabaseServiceProvider).employeeTrackerFeedStream();
+});
+
+/// Release requests waiting for the signed-in holder's Accept / Reject.
+final holderWantRequestsProvider =
+    StreamProvider.family<List<TrackerWantRequest>, String>((ref, holderId) {
+  return ref
+      .watch(supabaseServiceProvider)
+      .holderWantRequestsStream(holderId);
+});
+
+/// Release requests this employee has sent (Request / Requested state).
+final sentWantRequestsProvider =
+    StreamProvider.family<List<TrackerWantRequest>, String>(
+        (ref, requesterId) {
+  return ref
+      .watch(supabaseServiceProvider)
+      .sentWantRequestsStream(requesterId);
+});
+
+/// Reservations: own rows for an employee, every row for an admin.
+final reservationsProvider =
+    StreamProvider<List<TrackerReservation>>((ref) {
+  return ref.watch(supabaseServiceProvider).reservationsStream();
+});
+
+/// All requests (admin only) — supplies task names for in-use trackers.
+final allRequestsProvider = StreamProvider<List<TrackerRequest>>((ref) {
+  return ref.watch(supabaseServiceProvider).allRequestsStream();
 });
 
 /// One tracker by its asset_trackers.id uuid (null when not found).

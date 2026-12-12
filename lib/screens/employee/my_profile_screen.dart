@@ -15,7 +15,7 @@ class MyProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(title: const Text('My Profile')),
-      bottomNavigationBar: const EmployeeBottomNav(currentIndex: 4),
+      bottomNavigationBar: const EmployeeBottomNav(currentIndex: 3),
       body: ref.watch(currentAppUserProvider).when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) =>

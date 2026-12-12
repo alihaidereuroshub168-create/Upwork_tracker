@@ -594,9 +594,10 @@ class GradientHeader extends StatelessWidget {
   }
 }
 
-/// Bottom navigation shared by the employee screens (5 tabs in the design).
+/// Bottom navigation shared by the employee screens.
+/// The old "Request" tab is gone: trackers start directly from Trackers.
 class EmployeeBottomNav extends StatelessWidget {
-  /// 0 Home, 1 Trackers, 2 Request, 3 History, 4 Profile.
+  /// 0 Home, 1 Trackers, 2 History, 3 Profile.
   final int currentIndex;
 
   const EmployeeBottomNav({super.key, required this.currentIndex});
@@ -604,7 +605,6 @@ class EmployeeBottomNav extends StatelessWidget {
   static const _routes = [
     AppRoutes.employeeDashboard,
     AppRoutes.availableTrackers,
-    AppRoutes.requestTracker,
     AppRoutes.myUsageHistory,
     AppRoutes.myProfile,
   ];
@@ -612,7 +612,6 @@ class EmployeeBottomNav extends StatelessWidget {
   static const _items = [
     BottomNavigationBarItem(icon: Icon(Icons.grid_view_rounded), label: 'Home'),
     BottomNavigationBarItem(icon: Icon(Icons.gps_fixed), label: 'Trackers'),
-    BottomNavigationBarItem(icon: Icon(Icons.send), label: 'Request'),
     BottomNavigationBarItem(icon: Icon(Icons.history), label: 'History'),
     BottomNavigationBarItem(icon: Icon(Icons.person_outline), label: 'Profile'),
   ];
@@ -625,11 +624,15 @@ class EmployeeBottomNav extends StatelessWidget {
       onTap: (index) {
         if (index == currentIndex) return;
         if (index == 0) {
-          // The dashboard is the root route for a signed-in employee, so
-          // popping back to it preserves the live providers instead of
-          // rebuilding the guarded route (which can briefly flash the
-          // role-selection screen while the profile stream re-subscribes).
-          Navigator.popUntil(context, (route) => route.isFirst);
+          // Never pop to "the first route": after an invite/password setup
+          // the first route can be Role Selection, which made Home jump
+          // there instead of the dashboard. Open the dashboard explicitly
+          // and clear the tab stack underneath it.
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            AppRoutes.employeeDashboard,
+            (route) => false,
+          );
           return;
         }
         Navigator.pushNamed(context, _routes[index]);

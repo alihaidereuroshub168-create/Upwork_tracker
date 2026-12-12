@@ -16,6 +16,7 @@ import 'screens/admin/active_sessions_screen.dart';
 import 'screens/admin/notifications_screen.dart';
 import 'screens/admin/usage_reports_screen.dart';
 import 'screens/admin/app_settings_screen.dart';
+import 'screens/admin/projects_screen.dart';
 import 'screens/employee/employee_login_screen.dart';
 import 'screens/employee/employee_dashboard_screen.dart';
 import 'screens/employee/available_trackers_screen.dart';
@@ -39,6 +40,7 @@ class AppRoutes {
   static const notifications = '/notifications';
   static const usageReports = '/usage-reports';
   static const appSettings = '/app-settings';
+  static const projects = '/projects';
   static const employeeLogin = '/employee-login';
   static const employeeDashboard = '/employee-dashboard';
   static const availableTrackers = '/available-trackers';
@@ -94,6 +96,10 @@ class AppRoutes {
     appSettings: (_) => const _RoleGuard(
           role: UserRole.admin,
           child: AppSettingsScreen(),
+        ),
+    projects: (_) => const _RoleGuard(
+          role: UserRole.admin,
+          child: ProjectsScreen(),
         ),
     employeeLogin: (_) => const EmployeeLoginScreen(),
     employeeDashboard: (_) => const _RoleGuard(

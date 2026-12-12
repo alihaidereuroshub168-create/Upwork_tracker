@@ -32,8 +32,6 @@ class _TrackerAvailabilityScreenState
   @override
   Widget build(BuildContext context) {
     final trackersAsync = ref.watch(trackersProvider);
-    final pendingCount =
-        ref.watch(pendingRequestsProvider).value?.length ?? 0;
 
     return Scaffold(
       appBar: adminAppBar(
@@ -106,14 +104,6 @@ class _TrackerAvailabilityScreenState
                 )
               else
                 for (final tracker in list) TrackerCard(tracker: tracker),
-              const SizedBox(height: 18),
-              PillButton(
-                label: 'Review pending requests ($pendingCount)',
-                icon: Icons.inbox,
-                variant: PillButtonVariant.tonal,
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.pendingRequests),
-              ),
             ],
           );
         },

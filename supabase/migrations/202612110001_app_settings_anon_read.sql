@@ -1,0 +1,21 @@
+-- tracker_app_settings is read before sign-in.
+--
+-- _ReminderWiring in lib/main.dart calls
+-- ref.listen(reminderIntervalProvider, ...) as soon as the app starts, and
+-- that initialises the provider immediately — which runs the SELECT with the
+-- ANON role, before any session exists. The table's RLS policy
+-- (tracker_app_settings_read, USING true) already allows public reads, but the
+-- role never had the matching table-level GRANT, so the query failed with
+--
+--   permission denied for table tracker_app_settings (42501)
+--
+-- Riverpod then caches that AsyncError for the rest of the session, which is
+-- why Application Settings showed "Could not load reminder settings" even for
+-- a signed-in administrator.
+--
+-- The reminder interval is application configuration, not user data, and the
+-- SELECT policy is already public, so granting the read to anon matches the
+-- policy's intent and adds no exposure beyond it. Writes stay protected: the
+-- interval is only changed through tracker_set_reminder_interval(), which is
+-- admin-checked, and INSERT/UPDATE/DELETE are revoked from these roles.
+grant select on public.tracker_app_settings to anon;
