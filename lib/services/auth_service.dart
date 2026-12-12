@@ -6,6 +6,9 @@
 //
 // Employee accounts are created by the admin-protected create-employee
 // Edge Function, without exposing service credentials in the client.
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/app_user.dart';
@@ -88,8 +91,24 @@ class AuthService {
   Future<void> Function()? beforeSignOut;
 
   Future<void> signOut() async {
-    await beforeSignOut?.call();
-    await _auth.signOut();
+    // Push cleanup needs the session, so it runs first. Cap it: a slow
+    // network must not keep the employee waiting on the screen.
+    try {
+      await beforeSignOut?.call().timeout(const Duration(seconds: 2));
+    } catch (error) {
+      debugPrint('[SignOut] push cleanup skipped: $error');
+    }
+
+    // The local session is removed at once. The revoke call to the server is
+    // not awaited, so a weak connection cannot hold the sign-out.
+    unawaited(
+      _auth
+          .signOut()
+          .timeout(const Duration(seconds: 3))
+          .catchError((Object error) {
+        debugPrint('[SignOut] session revoke skipped: $error');
+      }),
+    );
   }
 
   Future<void> resetPasswordForEmail(String email) async {

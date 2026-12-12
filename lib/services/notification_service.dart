@@ -439,11 +439,20 @@ class NotificationService {
     cancelAllReminders();
     if (userId != null && token != null) {
       try {
-        await _store.removeFcmToken(userId: userId, token: token);
+        // The row delete needs the session, so keep it before sign-out. Cap
+        // it so a weak network does not block the employee.
+        await _store
+            .removeFcmToken(userId: userId, token: token)
+            .timeout(const Duration(seconds: 2));
       } catch (error) {
         debugPrint('[Push] could not remove the installation ID: $error');
       }
     }
+    // Firebase deletes the token over the network. Do not wait for it.
+    unawaited(_unregisterFromFcm());
+  }
+
+  Future<void> _unregisterFromFcm() async {
     try {
       await _messaging.unregister();
     } catch (error) {
