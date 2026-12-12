@@ -108,6 +108,11 @@ class _AvailableTrackersScreenState
   Widget build(BuildContext context) {
     final me = ref.watch(currentAppUserProvider).value;
     final feedAsync = ref.watch(employeeTrackerFeedProvider);
+    final unreadNotifications = me == null
+        ? 0
+        : (ref.watch(myNotificationsProvider(me.id)).value ?? const [])
+            .where((notification) => !notification.isRead)
+            .length;
 
     return Scaffold(
       // Fixed-height layout; the keyboard belongs to dialogs only.
@@ -117,6 +122,16 @@ class _AvailableTrackersScreenState
         automaticallyImplyLeading: false,
         title: const Text('Trackers'),
         actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            icon: Badge(
+              isLabelVisible: unreadNotifications > 0,
+              label: Text('$unreadNotifications'),
+              child: const Icon(Icons.notifications_none),
+            ),
+            onPressed: () =>
+                Navigator.pushNamed(context, AppRoutes.notifications),
+          ),
           IconButton(
             tooltip: 'Usage history',
             icon: const Icon(Icons.history),
@@ -207,14 +222,12 @@ class _AvailableTrackersScreenState
                         tracker: tracker,
                         mine: mine,
                         requested: requestedTrackerIds.contains(tracker.id),
-                        busy: activeSession != null && !mine,
                         now: now,
                         onOpen: () => Navigator.pushNamed(
                           context,
                           AppRoutes.activeTrackerSession,
                         ),
-                        onBusy: () => _snack(busyMessage),
-                        onRequest: () => _requestTracker(tracker, busyMessage),
+                        onRequest: () => _requestTracker(tracker),
                       );
                     },
                   ),
@@ -255,10 +268,8 @@ class _AvailableTrackersScreenState
     required TrackerEmployeeStatus tracker,
     required bool mine,
     required bool requested,
-    required bool busy,
     required DateTime now,
     required VoidCallback onOpen,
-    required VoidCallback onBusy,
     required VoidCallback onRequest,
   }) {
     final elapsed = tracker.startedAt == null
@@ -352,10 +363,7 @@ class _AvailableTrackersScreenState
                   foreground: AppColors.muted,
                 )
               else
-                _RequestButton(
-                  disabled: busy,
-                  onPressed: busy ? onBusy : onRequest,
-                ),
+                _RequestButton(onPressed: onRequest),
             ],
           ),
         ),
@@ -552,20 +560,8 @@ class _AvailableTrackersScreenState
   }
 
   /// Request -> priority (High/Medium/Low) -> Send.
-  Future<void> _requestTracker(
-    TrackerEmployeeStatus tracker,
-    String busyMessage,
-  ) async {
-    final activeSession = ref
-        .read(myActiveSessionProvider(
-          ref.read(currentAppUserProvider).value?.id ?? '',
-        ))
-        .value;
-    if (activeSession != null) {
-      _snack(busyMessage);
-      return;
-    }
-
+  /// Allowed even while this employee is using another tracker.
+  Future<void> _requestTracker(TrackerEmployeeStatus tracker) async {
     var priority = 'Medium';
     final chosen = await showDialog<String>(
       context: context,
@@ -637,10 +633,9 @@ class _AvailableTrackersScreenState
 }
 
 class _RequestButton extends StatelessWidget {
-  final bool disabled;
   final VoidCallback onPressed;
 
-  const _RequestButton({required this.disabled, required this.onPressed});
+  const _RequestButton({required this.onPressed});
 
   @override
   Widget build(BuildContext context) {
@@ -649,9 +644,8 @@ class _RequestButton extends StatelessWidget {
       child: ElevatedButton(
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor:
-              disabled ? const Color(0xFFE5E7EB) : const Color(0xFFD97706),
-          foregroundColor: disabled ? const Color(0xFF9CA3AF) : Colors.white,
+          backgroundColor: const Color(0xFFD97706),
+          foregroundColor: Colors.white,
           minimumSize: const Size(0, 34),
           padding: const EdgeInsets.symmetric(horizontal: 13),
           elevation: 0,

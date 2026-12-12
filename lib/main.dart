@@ -449,6 +449,12 @@ class _ReminderWiringState extends ConsumerState<_ReminderWiring> {
     final notifications = ref.read(notificationServiceProvider);
     // Callbacks must be set BEFORE init(): init() consumes a push that
     // launched the app from a terminated state.
+    // Delete this device's push token while the session is still valid:
+    // tracker_fcm_tokens allows DELETE only for the authenticated role,
+    // so doing it after sign-out fails with 42501.
+    ref.read(authServiceProvider).beforeSignOut = () async {
+      await ref.read(notificationServiceProvider).handleSignedOut();
+    };
     notifications.onOpenSession = (_) {
       _openFromPush(AppRoutes.usageConfirmation);
     };

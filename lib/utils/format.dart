@@ -15,14 +15,20 @@ const _months = <String>[
   'Dec',
 ];
 
+/// Database timestamps arrive in UTC. Always show them in the phone's
+/// local time zone, otherwise every time in the app is off by the offset.
 /// '09 Dec 2026'
-String formatDay(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+String formatDay(DateTime d) {
+  final local = d.toLocal();
+  return '${local.day} ${_months[local.month - 1]} ${local.year}';
+}
 
-/// '08:15 AM'
+/// '08:15 AM' (phone local time)
 String formatTime(DateTime d) {
-  final hour12 = d.hour % 12 == 0 ? 12 : d.hour % 12;
-  final minute = d.minute.toString().padLeft(2, '0');
-  final period = d.hour < 12 ? 'AM' : 'PM';
+  final local = d.toLocal();
+  final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  final minute = local.minute.toString().padLeft(2, '0');
+  final period = local.hour < 12 ? 'AM' : 'PM';
   return '$hour12:$minute $period';
 }
 

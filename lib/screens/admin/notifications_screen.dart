@@ -209,6 +209,12 @@ IconData _iconForType(String type) {
       return Icons.lock_open;
     case 'reminder':
       return Icons.alarm;
+    case 'session_start':
+      return Icons.play_circle_outline;
+    case 'session_end':
+      return Icons.stop_circle_outlined;
+    case 'want_request_admin':
+      return Icons.swap_horiz;
     default:
       return Icons.notifications_none;
   }

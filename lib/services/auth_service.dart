@@ -82,7 +82,15 @@ class AuthService {
     return appUser;
   }
 
-  Future<void> signOut() => _auth.signOut();
+  /// Runs before the session is removed, while the client still has the
+  /// user's access token. main.dart uses it to delete this device's push
+  /// token; the delete needs the signed-in role, so it must run first.
+  Future<void> Function()? beforeSignOut;
+
+  Future<void> signOut() async {
+    await beforeSignOut?.call();
+    await _auth.signOut();
+  }
 
   Future<void> resetPasswordForEmail(String email) async {
     final normalizedEmail = email.trim();

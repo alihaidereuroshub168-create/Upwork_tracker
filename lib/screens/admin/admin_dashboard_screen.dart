@@ -60,7 +60,8 @@ class AdminDashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final trackersAsync = ref.watch(trackersProvider);
-    final employees = ref.watch(allEmployeesProvider).value ?? const <AppUser>[];
+    final employees =
+        ref.watch(allEmployeesProvider).value ?? const <AppUser>[];
     final sessions =
         ref.watch(activeSessionsProvider).value ?? const <TrackerSession>[];
     final admin = ref.watch(currentAppUserProvider).value;
@@ -119,8 +120,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                                 alignment: Alignment.center,
                                 children: [
                                   IconButton(
-                                    icon: const Icon(
-                                        Icons.notifications_none,
+                                    icon: const Icon(Icons.notifications_none,
                                         color: Colors.white),
                                     tooltip: 'Notifications',
                                     onPressed: () => Navigator.pushNamed(
@@ -154,8 +154,8 @@ class AdminDashboardScreen extends ConsumerWidget {
                                 ],
                               ),
                               IconButton(
-                                icon: const Icon(Icons.tune,
-                                    color: Colors.white),
+                                icon:
+                                    const Icon(Icons.tune, color: Colors.white),
                                 tooltip: 'Settings',
                                 onPressed: () => Navigator.pushNamed(
                                     context, AppRoutes.appSettings),
@@ -180,8 +180,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                                   '$inUse trackers in use · $available available',
                                   style: TextStyle(
                                     fontSize: 13.5,
-                                    color:
-                                        Colors.white.withValues(alpha: 0.88),
+                                    color: Colors.white.withValues(alpha: 0.88),
                                   ),
                                 ),
                               ],
@@ -193,69 +192,79 @@ class AdminDashboardScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                Transform.translate(
-                  offset: const Offset(0, -6),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Two explicit rows instead of a fixed-aspect grid:
-                        // the tiles size to their content, so larger system
-                        // font scales can never clip the bottom of a card.
-                        IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                child: StatCard(
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Small gap so the tiles do not touch the header.
+                      const SizedBox(height: 14),
+                      // Two explicit rows instead of a fixed-aspect grid:
+                      // the tiles size to their content, so larger system
+                      // font scales can never clip the bottom of a card.
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                                                              child: StatCard(
                                   label: 'Total Employees',
                                   value: '${employees.length}',
                                   icon: Icons.people_outline,
                                   color: AppColors.teal,
+                                  onTap: () => Navigator.pushNamed(
+                                      context, AppRoutes.employeeManagement),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: StatCard(
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                                                              child: StatCard(
                                   label: 'Total Trackers',
                                   value: '${trackers.length}',
                                   icon: Icons.gps_fixed,
                                   color: AppColors.teal,
+                                  onTap: () => Navigator.pushNamed(
+                                      context, AppRoutes.trackerManagement),
                                 ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 12),
-                        IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                child: StatCard(
+                      ),
+                      const SizedBox(height: 12),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                                                              child: StatCard(
                                   label: 'Available Now',
                                   value: '$available',
                                   icon: Icons.check_circle_outline,
                                   color: AppColors.teal,
+                                  onTap: () => Navigator.pushNamed(
+                                      context, AppRoutes.trackerAvailability),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: StatCard(
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                                                              child: StatCard(
                                   label: 'In Use Trackers',
                                   value: '$inUse',
                                   icon: Icons.timeline,
                                   color: AppColors.teal,
+                                  onTap: () => Navigator.pushNamed(
+                                      context, AppRoutes.activeSessions),
                                 ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        const SectionTitle(title: 'Quick actions'),
-                        Row(
+                      ),
+                      const SectionTitle(title: 'Quick actions'),
+                      // IntrinsicHeight + stretch keeps every quick action
+                      // card the same height, even when a label wraps.
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Expanded(
                               child: _quickAction(
@@ -294,48 +303,46 @@ class AdminDashboardScreen extends ConsumerWidget {
                             ),
                           ],
                         ),
-                        SectionTitle(
-                          title: 'Active sessions',
-                          onSeeAll: () => Navigator.pushNamed(
-                              context, AppRoutes.activeSessions),
-                        ),
-                        if (sessions.isEmpty)
-                          const AppCard(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 18),
-                            child: Text(
-                              'No active sessions right now.',
-                              style: AppText.small,
+                      ),
+                      SectionTitle(
+                        title: 'Active sessions',
+                        onSeeAll: () => Navigator.pushNamed(
+                            context, AppRoutes.activeSessions),
+                      ),
+                      if (sessions.isEmpty)
+                        const AppCard(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 18),
+                          child: Text(
+                            'No active sessions right now.',
+                            style: AppText.small,
+                          ),
+                        )
+                      else
+                        for (final session in sessions.take(2))
+                          RowCard(
+                            leading: const IconBadge(
+                              icon: Icons.timeline,
                             ),
-                          )
-                        else
-                          for (final session in sessions.take(2))
-                            RowCard(
-                              leading: const IconBadge(
-                                icon: Icons.timeline,
+                            title:
+                                employeeNames[session.employeeId] ?? 'Employee',
+                            lines: [
+                              'Since ${formatDayTime(session.startTime)}',
+                            ],
+                            trailing: Text(
+                              formatDurationShort(session.duration),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.ink,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
-                              title: employeeNames[session.employeeId] ??
-                                  'Employee',
-                              lines: [
-                                'Since ${formatDayTime(session.startTime)}',
-                              ],
-                              trailing: Text(
-                                formatDurationShort(session.duration),
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.ink,
-                                  fontFeatures: [
-                                    FontFeature.tabularFigures()
-                                  ],
-                                ),
-                              ),
-                              onTap: () => Navigator.pushNamed(
-                                  context, AppRoutes.activeSessions),
                             ),
-                        const SizedBox(height: 22),
-                      ],
-                    ),
+                            onTap: () => Navigator.pushNamed(
+                                context, AppRoutes.activeSessions),
+                          ),
+                      const SizedBox(height: 22),
+                    ],
                   ),
                 ),
               ],

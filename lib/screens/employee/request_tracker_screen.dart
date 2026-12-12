@@ -52,8 +52,8 @@ class _RequestTrackerScreenState extends ConsumerState<RequestTrackerScreen> {
         SnackBar(
           content: Text(
             accept
-                ? 'Accepted — ${request.trackerCode} is reserved for '
-                    '${request.requesterName} for 5 minutes.'
+                ? 'Accepted — ${request.trackerCode} is free. '
+                    '${request.requesterName} can start it now.'
                 : 'Rejected — you keep using ${request.trackerCode}.',
           ),
         ),

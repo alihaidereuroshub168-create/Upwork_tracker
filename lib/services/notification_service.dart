@@ -122,6 +122,8 @@ class NotificationService {
     // Android only auto-displays FCM notifications while the app is in the
     // background; foreground messages must be shown by the app itself.
     FirebaseMessaging.onMessage.listen((message) {
+      debugPrint('[Push] foreground message: ${message.messageId} '
+          'type=${message.data['type']}');
       _showPush(message);
     });
     // Tapped while the app was in the background.
@@ -262,6 +264,10 @@ class NotificationService {
     final body =
         message.notification?.body ?? _dataValue(data, 'body', 'body') ?? '';
     if (body.isEmpty) return;
+    // The channel is created in init(); create it again here in case this
+    // device lost it (reinstall, cleared app data) and the push would fail.
+    final channelReady = await _ensureChannel();
+    debugPrint('[Push] showing "$title" (channel ready: $channelReady)');
     await _local.show(
       id: message.messageId?.hashCode ?? DateTime.now().hashCode,
       title: title,
@@ -277,6 +283,7 @@ class NotificationService {
         ),
       ),
     );
+    debugPrint('[Push] shown');
   }
 
   /// Routes an opened push. Reminder pushes open Usage Confirmation;
@@ -321,6 +328,28 @@ class NotificationService {
         );
       },
     );
+  }
+
+  /// Creates the notification channel if it does not exist yet.
+  /// Returns false when the platform has no Android implementation.
+  Future<bool> _ensureChannel() async {
+    final android = _local.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android == null) return false;
+    try {
+      await android.createNotificationChannel(
+        const AndroidNotificationChannel(
+          _reminderChannelId,
+          'Tracker reminders',
+          description: 'Usage reminders and tracker updates',
+          importance: Importance.high,
+        ),
+      );
+      return true;
+    } catch (error) {
+      debugPrint('[Push] could not create the channel: $error');
+      return false;
+    }
   }
 
   Future<void> _showReminder({
