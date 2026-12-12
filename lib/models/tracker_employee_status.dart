@@ -22,8 +22,12 @@ class TrackerEmployeeStatus {
   /// Real start time of the active session (null when available).
   final DateTime? startedAt;
 
-  /// End of the legacy reservation window (kept for old rows).
+  /// End of the reservation window. After a holder accepts a request, the
+  /// tracker is held for that employee for 5 minutes.
   final DateTime? reservedUntil;
+
+  /// The employee the tracker is held for (auth uid), if any.
+  final String? reservedForEmployeeId;
 
   const TrackerEmployeeStatus({
     required this.id,
@@ -33,6 +37,7 @@ class TrackerEmployeeStatus {
     this.projectName,
     this.startedAt,
     this.reservedUntil,
+    this.reservedForEmployeeId,
   });
 
   bool get isAvailable => status == TrackerStatus.available;
@@ -40,6 +45,16 @@ class TrackerEmployeeStatus {
 
   bool isReservedAt(DateTime now) =>
       reservedUntil != null && reservedUntil!.isAfter(now);
+
+  /// True while the tracker is held for [employeeId].
+  bool isReservedFor(String? employeeId, DateTime now) =>
+      employeeId != null &&
+      reservedForEmployeeId == employeeId &&
+      isReservedAt(now);
+
+  /// True while the tracker is held for someone else.
+  bool isReservedForOthers(String? employeeId, DateTime now) =>
+      isReservedAt(now) && reservedForEmployeeId != employeeId;
 
   factory TrackerEmployeeStatus.fromJson(Map<String, dynamic> json) {
     return TrackerEmployeeStatus(
@@ -54,6 +69,8 @@ class TrackerEmployeeStatus {
       reservedUntil: json['reserved_until'] == null
           ? null
           : DateTime.tryParse(json['reserved_until'] as String),
+      reservedForEmployeeId:
+          json['reserved_for_employee_id'] as String?,
     );
   }
 }

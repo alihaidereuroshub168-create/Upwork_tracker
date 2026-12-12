@@ -248,6 +248,8 @@ class _AvailableTrackersScreenState
                         cooldownUntil:
                             _cooldownUntil(mySessions, tracker.id, now),
                         busyMessage: busyMessage,
+                        now: now,
+                        myId: me.id,
                       );
                     },
                   ),
@@ -376,8 +378,12 @@ class _AvailableTrackersScreenState
     required String? busyCode,
     required DateTime? cooldownUntil,
     required String busyMessage,
+    required DateTime now,
+    required String? myId,
   }) {
     final busy = busyCode != null;
+    final heldForMe = tracker.isReservedFor(myId, now);
+    final heldForOther = tracker.isReservedForOthers(myId, now);
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -412,21 +418,57 @@ class _AvailableTrackersScreenState
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  cooldownUntil != null
-                      ? 'Available — you released it'
-                      : 'Available',
+                  heldForMe
+                      ? 'Held for you'
+                      : cooldownUntil != null
+                          ? 'Available — you released it'
+                          : heldForOther
+                              ? 'Held for another employee'
+                              : 'Available',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
-                    color: AppColors.muted,
+                    color: heldForMe ? AppColors.teal : AppColors.muted,
+                    fontWeight:
+                        heldForMe ? FontWeight.w700 : FontWeight.w400,
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          if (cooldownUntil != null)
+          if (heldForMe)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Material(
+                  color: AppColors.tealSoft,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 9),
+                    child: Text(
+                      'Held ${_waitText(tracker.reservedUntil!).replaceFirst('Wait ', '')}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.teal,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                _PlayButton(
+                  disabled: busy || _starting,
+                  onPressed: busy
+                      ? () => _snack(busyMessage)
+                      : () => _startTracker(tracker),
+                ),
+              ],
+            )
+          else if (cooldownUntil != null)
             Material(
               color: const Color(0xFFFEF3C7),
               borderRadius: BorderRadius.circular(10),
@@ -445,6 +487,33 @@ class _AvailableTrackersScreenState
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       color: Color(0xFF92400E),
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else if (heldForOther)
+            Material(
+              color: const Color(0xFFE5E7EB),
+              borderRadius: BorderRadius.circular(10),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => _snack(
+                  '${tracker.trackerCode} is held for the employee who '
+                  'requested it for another '
+                  '${_waitText(tracker.reservedUntil!).replaceFirst('Wait ', '')}.',
+                ),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  child: Text(
+                    _waitText(tracker.reservedUntil!)
+                        .replaceFirst('Wait', 'Held'),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.muted,
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
