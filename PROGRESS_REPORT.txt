@@ -1,0 +1,194 @@
+UPWORK TRACKER - PROGRESS REPORT
+================================
+
+Updated: December 13, 2026
+App: Flutter tracker app (admin + employee)
+Backend: Supabase (project pzluouqbuyobpfslheom)
+Build: release APK, `flutter build apk --release`
+File: build/app/outputs/flutter-apk/app-release.apk
+Git: https://github.com/alihaidereuroshub168-create/Upwork_tracker (branch main)
+
+--------------------------------------------------------------------------------
+1. WHAT THE APP DOES
+--------------------------------------------------------------------------------
+
+Admin:
+- Add employees and trackers.
+- See totals: employees, trackers, available now, in use.
+- See active sessions, usage reports and notifications.
+
+Employee:
+- See trackers in use and trackers that are free.
+- Start a free tracker with Play, then choose a project.
+- Ask for an in-use tracker with the Request button.
+- See the tracker timer and confirm "Still using" when the reminder comes.
+
+No admin approval is needed to start or stop a tracker.
+
+--------------------------------------------------------------------------------
+2. DONE AND CHECKED
+--------------------------------------------------------------------------------
+
+2.1 Direct start (no approval)
+- Employee taps Play on a free tracker, picks a project, and the session starts.
+- The database checks: signed-in employee, tracker free, one tracker per
+  employee, valid project, 5-minute cooldown.
+- Checked: session starts and shows on both sides.
+
+2.2 Request an in-use tracker
+- Request button shows only on in-use trackers.
+- The holder gets a notification and a card on the Request screen:
+  "Accept to release it for 5 minutes. Reject to keep using it."
+- Only one pending request per employee and tracker.
+- Checked: request, accept and reject work.
+
+2.3 Five-minute hold for the requester (new, Dec 13)
+- When the holder accepts, the tracker frees up but stays held for the
+  requester for 5 minutes. Nobody else can start it in that time.
+- Both countdowns start from one server time, so both sides show the same
+  time left:
+  - Requester: "Held for you" + green "Held m:ss" chip + Play button.
+  - Other employees: "Held for another employee" + grey "Held m:ss" chip,
+    Play blocked.
+  - Releaser: amber "Wait m:ss" chip (their own cooldown).
+- The hold clears when the requester starts the tracker, or when 5 minutes end.
+- Server error for others: "This tracker is reserved for another employee
+  for N seconds."
+- Checked: hold is set to exactly 5 minutes after the holder's session end;
+  releaser blocked; requester started it and the hold cleared; screens checked
+  on the phone.
+
+2.4 Five-minute cooldown for the releaser
+- After a release, the same employee cannot start the same tracker for
+  5 minutes. The database enforces it.
+- The Available list shows "Available - you released it" with a Wait chip.
+- Checked: server refuses with the seconds left.
+
+2.5 Notifications (app bell + push)
+- Bell icon in the app bar with an unread count.
+- Employee gets: request for your tracker, request accepted, request
+  declined, request closed, reminders.
+- Admin gets (new, Dec 13): tracker started, tracker released (with minutes
+  used), and a request for an in-use tracker. Admins do not approve; they
+  only see what happened.
+- Push works when the app is open and when it is in the background.
+- Checked on the phone: unread badge, list rows, and the push in the
+  notification shade.
+
+2.6 Local time
+- All times in the app use the phone's local time (`lib/utils/format.dart`
+  converts with `.toLocal()`).
+- Checked: a notification row changed from "8:20 PM" to the correct local time.
+
+2.7 Admin dashboard layout
+- Gap between the header and the summary cards.
+- All four quick actions have the same height.
+- All four summary tiles are clickable and open: Employee Management,
+  Trackers, Tracker Availability, Active Sessions.
+- Checked by tapping each tile on the phone.
+
+2.8 Trackers screen layout (new, Dec 13)
+- In Use and Available now sit in one list, one below the other. No empty
+  half screen between them.
+- While the employee uses a tracker, only In Use Trackers shows. The Available
+  list comes back right after the tracker is stopped.
+- An empty section is hidden. The screen never shows a blank "No trackers"
+  line.
+- Checked on the phone: while TRK-643 was in use (YOU), only In Use showed;
+  after Stop, Available followed right below the in-use card.
+
+2.9 Backend
+- 22 migrations, 6 edge functions.
+- Push secrets are in Supabase Vault (no keys in the code).
+- Realtime keeps both phones in sync.
+
+--------------------------------------------------------------------------------
+3. FIXED BUGS
+--------------------------------------------------------------------------------
+
+- Push stopped after sign-out, then sign-in again: token delete fixed.
+- Notification time was wrong by the device time zone: fixed in format.dart.
+- Admin never got notifications: the only admin alert came from the removed
+  approval flow. New triggers notify admins on start, release and request.
+- "No trackers in use" while a tracker was running (Dec 13): my migration had
+  replaced the function that fills the employee list and lost the project name
+  and start time. Fixed in `202612130003_fix_employee_feed.sql`, live rows
+  filled back.
+- Some screens showed the old design: employee screens redone, old screens
+  removed.
+- Trackers screen left a half-empty screen with two fixed sections: fixed
+  (one list, sections packed, empty sections hidden, Available hidden while
+  the employee uses a tracker).
+
+--------------------------------------------------------------------------------
+4. DATABASE MIGRATIONS (newest last)
+--------------------------------------------------------------------------------
+
+20261209024329  Backend: tables, RLS, first RPCs
+20261209024332  Secure RPCs
+20261209024334  Phone on users
+20261209024338  Notify admins of requests (old flow, now removed)
+20261209024341  Pending request guard
+202612100001    Atomic sessions, release, no-response alert
+202612100002    Employee tracker privacy
+202612100003    App settings and employee access
+202612100004    Allocation guards
+202612100005    Service role grants
+202612110001    App settings read
+202612110002    Push reminders
+202612110003    Notification to push webhook
+202612110004    Schedule reminders (pg_cron)
+202612120001    Task name on the feed
+202612120002    Want requests
+202612120003    Direct start and projects
+202612120004    Request while using another tracker
+202612120005    Push secrets in Vault
+202612130001    Admin activity notifications (start, release, request)
+202612130002    Five-minute hold for the requester
+202612130003    Fix employee feed (project name and start time)
+
+--------------------------------------------------------------------------------
+5. GIT
+--------------------------------------------------------------------------------
+
+Latest commits:
+- d529cd7  Hold an accepted tracker for the requester for five minutes and
+           fix the employee feed.
+- e9e124f  Notify admins about tracker start, release and in-use requests,
+           and fix local time and dashboard layout.
+
+Screenshots and this report are not in the repo.
+
+--------------------------------------------------------------------------------
+6. TEST ACCOUNTS
+--------------------------------------------------------------------------------
+
+Admin:    alihaidereuroshub168@gmail.com / Alihaider12@
+Employee: ahq0319@gmail.com (Qasim) / Alihaider12@
+Employee: hali49537@gmail.com (hamza) / Alihaider12@
+
+Trackers: TRK-101, TRK-325, TRK-643, TRK-102.
+Projects: Site Survey, Delivery Route Check, Inventory Count, Client Visit,
+Warehouse Audit, Field Inspection, car dealerships.
+
+--------------------------------------------------------------------------------
+7. HOW TO BUILD AND INSTALL
+--------------------------------------------------------------------------------
+
+1. cd to the project folder.
+2. flutter analyze
+3. flutter build apk --release
+4. adb install -r build/app/outputs/flutter-apk/app-release.apk
+5. For a database change: cd supabase && supabase db push --linked --yes
+
+--------------------------------------------------------------------------------
+8. OPEN ITEMS
+--------------------------------------------------------------------------------
+
+- Tracker code "TRK -102" is saved with a space. Rename it to "TRK-102".
+- The hold blocks only a new start. After 5 minutes anyone can take the
+  tracker. Decide if the hold must auto-extend or send a "1 minute left" push.
+- Old test sessions stay in the usage history. Delete them if the reports must
+  start clean.
+- The employee phone (12623544CT103842) is not always connected. Use the USB
+  device that shows in `adb devices`.

@@ -17,10 +17,11 @@ import '../../widgets/ui_kit.dart';
 
 /// Employee Screen 1 — "Trackers".
 ///
-/// Two fixed sections, each scrolling in its own area:
+/// Two sections in one list, with no empty gap between them:
 ///   * In Use Trackers (project + running timer + Request button)
 ///   * Available Trackers (Play button -> project dialog -> start)
-/// No full-screen scroll.
+/// An empty section is hidden, and Available hides while this employee
+/// uses a tracker.
 class AvailableTrackersScreen extends ConsumerStatefulWidget {
   const AvailableTrackersScreen({super.key});
 
@@ -202,59 +203,65 @@ class _AvailableTrackersScreenState
     final available =
         feed.where((tracker) => tracker.isAvailable).toList();
 
+    // While this employee uses a tracker, show only In Use Trackers.
+    // The Available list comes back after the tracker is stopped.
+    final showInUse = inUse.isNotEmpty;
+    final showAvailable = activeSession == null && available.isNotEmpty;
+
+    if (!showInUse && !showAvailable) {
+      return const Padding(
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Text(
+            'No trackers are available right now.',
+            style: AppText.small,
+          ),
+        ),
+      );
+    }
+
+    // One list, one scroll: the sections sit one below the other, so the
+    // screen never leaves a half-empty gap between them.
+    final rows = <Widget>[
+      if (showInUse) _sectionTitle('In Use Trackers'),
+      if (showInUse)
+        for (final tracker in inUse)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _inUseCard(
+              tracker: tracker,
+              mine: activeSession?.trackerId == tracker.id,
+              requested: requestedTrackerIds.contains(tracker.id),
+              now: now,
+              onOpen: () => Navigator.pushNamed(
+                context,
+                AppRoutes.activeTrackerSession,
+              ),
+              onRequest: () => _requestTracker(tracker),
+            ),
+          ),
+      if (showAvailable) _sectionTitle('Available Trackers'),
+      if (showAvailable)
+        for (final tracker in available)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _availableCard(
+              tracker: tracker,
+              busyCode: busyCode,
+              cooldownUntil: _cooldownUntil(mySessions, tracker.id, now),
+              busyMessage: busyMessage,
+              now: now,
+              myId: me.id,
+            ),
+          ),
+    ];
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionTitle('In Use Trackers'),
-          Expanded(
-            child: inUse.isEmpty
-                ? const _EmptyList('No trackers in use.')
-                : ListView.separated(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    itemCount: inUse.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final tracker = inUse[index];
-                      final mine = activeSession?.trackerId == tracker.id;
-                      return _inUseCard(
-                        tracker: tracker,
-                        mine: mine,
-                        requested: requestedTrackerIds.contains(tracker.id),
-                        now: now,
-                        onOpen: () => Navigator.pushNamed(
-                          context,
-                          AppRoutes.activeTrackerSession,
-                        ),
-                        onRequest: () => _requestTracker(tracker),
-                      );
-                    },
-                  ),
-          ),
-          _sectionTitle('Available Trackers'),
-          Expanded(
-            child: available.isEmpty
-                ? const _EmptyList('No trackers available right now.')
-                : ListView.separated(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    itemCount: available.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final tracker = available[index];
-                      return _availableCard(
-                        tracker: tracker,
-                        busyCode: busyCode,
-                        cooldownUntil:
-                            _cooldownUntil(mySessions, tracker.id, now),
-                        busyMessage: busyMessage,
-                        now: now,
-                        myId: me.id,
-                      );
-                    },
-                  ),
-          ),
-        ],
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 8),
+        children: rows,
       ),
     );
   }
@@ -421,7 +428,7 @@ class _AvailableTrackersScreenState
                   heldForMe
                       ? 'Held for you'
                       : cooldownUntil != null
-                          ? 'Available — you released it'
+                          ? 'You released it'
                           : heldForOther
                               ? 'Held for another employee'
                               : 'Available',
@@ -832,23 +839,6 @@ class _Chip extends StatelessWidget {
           fontWeight: FontWeight.w800,
           color: foreground,
         ),
-      ),
-    );
-  }
-}
-
-class _EmptyList extends StatelessWidget {
-  final String message;
-
-  const _EmptyList(this.message);
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.topLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 2, left: 2),
-        child: Text(message, style: AppText.small),
       ),
     );
   }
